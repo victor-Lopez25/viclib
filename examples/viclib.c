@@ -1,2 +1,2 @@
 #define VICLIB_IMPLEMENTATION
-#include "../viclib.h"
+#include "../lib/viclib.h"

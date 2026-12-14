@@ -1,8 +1,6 @@
 #define VL_REBUILD_URSELF(bin_path, src_path) VL_DEFAULT_REBUILD_URSELF(bin_path, src_path), VL_CC_DEBUG_INFO
-#define VL_SERIALIZE_IMPLEMENTATION
-#include "../vl_serialize.h"
-
-#include <float.h>
+#define VICLIB_IMPLEMENTATION
+#include "../lib/viclib.h"
 
 void Serialize(vl_serialize_context *ctx)
 {
@@ -72,7 +70,7 @@ void Serialize(vl_serialize_context *ctx)
 
 int main(int argc, char **argv)
 {
-    VL_GO_REBUILD_URSELF(argc, argv, "vl_serialize.h");
+    VL_GO_REBUILD_URSELF(argc, argv);
 
     vl_serialize_context ctx = GetSerializeContext(SerializeType_JSON, .indent = 2, .float_fmt = "%+lg");
     Serialize(&ctx);

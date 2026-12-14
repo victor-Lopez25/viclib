@@ -1,196 +1,11 @@
-// [vl_serialize.h](https://github.com/victor-Lopez25/viclib) © 2026 by [Víctor López Cortés](https://github.com/victor-Lopez25) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0)
-// version: 1.3.1
-#ifndef VL_SERIALIZE_H
-#define VL_SERIALIZE_H
-
-#include <math.h>
-#include <float.h> /* NAN */
-#include <stdint.h>
-#include <stdbool.h>
-
-#ifndef VL_BUILD_PATH
-#define VL_BUILD_PATH "vl_build.h"
-#endif // VL_BUILD_PATH
-
-#if defined(VL_SERIALIZE_IMPLEMENTATION) && !defined(VL_BUILD_IMPLEMENTATION)
-# define VL_BUILD_IMPLEMENTATION
-#endif
-
-#include VL_BUILD_PATH
-
-#ifndef SERIALIZE_PROC
-#define SERIALIZE_PROC VLIBPROC
-#endif // SERIALIZE_PROC
-
-/* This library will only print utf8 strings */
-
-// TODO: Remove trailing newlines (at the end) of TOML generation
-
-#ifndef DEFAULT_PARSE_CHUNK_SIZE
-#define DEFAULT_PARSE_CHUNK_SIZE 4096
-#endif // DEFAULT_PARSE_CHUNK_SIZE
-
-#ifndef MIN_PARSE_CHUNK_SIZE
-#define MIN_PARSE_CHUNK_SIZE 1024
-#endif // MIN_PARSE_CHUNK_SIZE
-
-#if DEFAULT_PARSE_CHUNK_SIZE < MIN_PARSE_CHUNK_SIZE
-#error MIN_PARSE_CHUNK_SIZE must be less than DEFAULT_PARSE_CHUNK_SIZE
-#endif
-
-typedef enum {
-    SerializeType_JSON,
-    SerializeType_C99_Initializer,
-    SerializeType_XML,
-    SerializeType_TOML,
-} vl_serialize_type;
-
-typedef enum {
-    SerializeScope_Object,
-    SerializeScope_Array,
-} vl_serialize_scope_type;
-
-typedef struct {
-    vl_serialize_scope_type type;
-    bool prev_needs_comma;
-    bool did_key;
-    bool scope_needs_newline; /* for TOML */
-    view current_elem;
-    view array_elem_name;
-    uint32_t array_elem_idx;
-} vl_serialize_scope;
-
-typedef struct {
-    vl_serialize_type type;
-    uint8_t indent;
-    const char *float_fmt; // default is "%lf"
-} GetSerializeContext_opts;
-
-typedef struct {
-    vl_serialize_type type;
-    const char *buffer;
-    uint32_t buffer_size;
-    const char *filename;
-} GetDeserializeContext_opts;
-
-typedef struct vl_serialize_context vl_serialize_context;
-struct vl_serialize_context {
-    vl_serialize_type type;
-    bool is_serializing; /* is serialize/deserialize context */
-    string_builder output;
-
-    struct {
-        vl_serialize_scope *items;
-        size_t count;
-        size_t capacity;
-    } scopes;
-
-    union {
-        struct {
-            view current_elem;
-            const char *float_fmt;
-            uint8_t indent;
-            bool should_quote_strings;
-            
-            union {
-                struct {
-                    bool ignore_element_begin;
-                    bool done_first_object;
-                    bool should_push_scope;
-                    vl_serialize_scope_type scope_type_to_push;
-                    size_t count_non_newline_scopes;
-                } TOML;
-                struct {
-                    bool should_pop_scope;
-                } XML;
-            } as;
-        } serialize;
-
-        struct {
-            vl_file_chunk file_chunk;
-            const char *filename;
-            size_t current_chunk_size;
-            size_t used_buffer_size;
-
-            bool fatal_error;
-            bool must_free_chunk_buffer;
-        } deserialize;
-    } as;
-
-    bool (*ObjectBegin)(vl_serialize_context *ctx);
-    bool (*AttributeNameView)(vl_serialize_context *ctx, view name);
-    bool (*ObjectEnd)(vl_serialize_context *ctx);
-    bool (*ArrayBeginView)(vl_serialize_context *ctx, view name);
-    bool (*ArrayEnd)(vl_serialize_context *ctx);
-
-    bool (*SerializeNull)(vl_serialize_context *ctx);
-    bool (*SerializeOpBool)(vl_serialize_context *ctx, bool *val);
-    bool (*SerializeOpInt)(vl_serialize_context *ctx, int64_t *val);
-    bool (*SerializeOpFloat)(vl_serialize_context *ctx, double *val);
-    bool (*SerializeOpString)(vl_serialize_context *ctx, char **val);
-    bool (*SerializeOpView)(vl_serialize_context *ctx, view *val);
-
-    // Internals
-    void (*ElementBegin)(vl_serialize_context *ctx);
-    void (*ElementEnd)(vl_serialize_context *ctx);
-};
-
-struct VL_ArrayBegin_opts {
-    vl_serialize_context *ctx;
-    const char *elem_name; /* array elements name, used in XML generation */
-};
-
-#define VL_ObjectBegin(serialize_ctx) ((serialize_ctx)->ObjectBegin(serialize_ctx))
-#define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView(serialize_ctx), v)
-#define VL_ObjectEnd(serialize_ctx) ((serialize_ctx)->ObjectEnd(serialize_ctx))
-#define VL_ArrayBegin(serialize_ctx, ...) VL_ArrayBegin_Impl((struct VL_ArrayBegin_opts){.ctx = (serialize_ctx), __VA_ARGS__})
-#define VL_ArrayEnd(serialize_ctx) ((serialize_ctx)->ArrayEnd(serialize_ctx))
-
-#define VL_SerializeNull(serialize_ctx) ((serialize_ctx)->SerializeNull(serialize_ctx))
-#define VL_SerializeOpBool(serialize_ctx, val) ((serialize_ctx)->SerializeOpBool(serialize_ctx, val))
-#define VL_SerializeOpInt(serialize_ctx, val) ((serialize_ctx)->SerializeOpInt(serialize_ctx, val))
-#define VL_SerializeOpFloat(serialize_ctx, val) ((serialize_ctx)->SerializeOpFloat(serialize_ctx, val))
-/* returns a strndup to VL_SerializeOpView in val */
-#define VL_SerializeOpString(serialize_ctx, val) ((serialize_ctx)->SerializeOpString(serialize_ctx, val))
-/* returns a slice to data in val */
-#define VL_SerializeOpView(serialize_ctx, val) ((serialize_ctx)->SerializeOpView(serialize_ctx, val))
-
-SERIALIZE_PROC vl_serialize_context GetSerializeContext_Impl(GetSerializeContext_opts opt);
-SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeContext_opts opt);
-
-#ifdef __cplusplus
-#define GetSerializeContext(Type, ...) \
-    GetSerializeContext_Impl(GetSerializeContext_opts{(Type), __VA_ARGS__})
-
-#define GetDeserializeContext(Type, ...) \
-    GetDeserializeContext_Impl(GetDeserializeContext_opts{(Type), __VA_ARGS__})
-#else
-#define GetSerializeContext(Type, ...) \
-    GetSerializeContext_Impl((GetSerializeContext_opts){.type = (Type), __VA_ARGS__})
-
-#define GetDeserializeContext(Type, ...) \
-    GetDeserializeContext_Impl((GetDeserializeContext_opts){.type = (Type), __VA_ARGS__})
-#endif
-
-/* clear the memory used to reuse it for some other serialization/deserialization */
-SERIALIZE_PROC void VL_SerializeClear(vl_serialize_context *ctx);
-/* free the context, serialization or deserialization */
-SERIALIZE_PROC void VL_SerializeFree(vl_serialize_context *ctx);
-
-SERIALIZE_PROC bool VL_ArrayBegin_Impl(struct VL_ArrayBegin_opts opt);
-SERIALIZE_PROC bool VL_AttributeName(vl_serialize_context *ctx, const char *name);
-
-
-SERIALIZE_PROC void VL_SerializeBool(vl_serialize_context *ctx, bool b);
-SERIALIZE_PROC void VL_SerializeInt(vl_serialize_context *ctx, int64_t val);
-
-// TODO: More floating point printing options?
-SERIALIZE_PROC void VL_SerializeFloat(vl_serialize_context *ctx, double val);
-
-SERIALIZE_PROC void VL_SerializeString(vl_serialize_context *ctx, const char *s);
-SERIALIZE_PROC void VL_SerializeView(vl_serialize_context *ctx, view v);
-
-#ifdef VL_SERIALIZE_IMPLEMENTATION
+/*
+file: vl_serialize.c
+date: 14 Dec. 2026
+author: Víctor López Cortés
+version: 1.3.1
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+dependencies: at least vl_build
+*/
 
 static vl_serialize_scope *VL__SerializeScopePush(vl_serialize_context *ctx, vl_serialize_scope_type type)
 {
@@ -205,7 +20,7 @@ static vl_serialize_scope *VL__SerializeScopePush(vl_serialize_context *ctx, vl_
 
 static void VL__SerializeScopePop(vl_serialize_context *ctx)
 {
-    Assert(ctx->scopes.count > 0);
+    VL_Assert(ctx->scopes.count > 0);
     ctx->scopes.count--;
     mem_zero(&ctx->scopes.items[ctx->scopes.count], sizeof(*ctx->scopes.items));
 }
@@ -290,10 +105,10 @@ static bool VL_SerializeJSON_ObjectBegin(vl_serialize_context *ctx)
 static bool VL_SerializeJSON_AttributeNameView(vl_serialize_context *ctx, view name)
 {
     ctx->ElementBegin(ctx);
-    AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
+    VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
-    AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
+    VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
     
     DaAppend(&ctx->output, '"');
     VL__SerializeViewNoElement(ctx, name);
@@ -306,7 +121,7 @@ static bool VL_SerializeJSON_AttributeNameView(vl_serialize_context *ctx, view n
 static bool VL_SerializeJSON_ObjectEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Last element was not an array and called VL_ObjectEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Last element was not an array and called VL_ObjectEnd");
     if(ctx->as.serialize.indent > 0 && scope->prev_needs_comma) {
         SbAppendf(&ctx->output, "\n%*s", (int)(ctx->as.serialize.indent*(ctx->scopes.count - 1)), "");
     }
@@ -330,7 +145,7 @@ static bool VL_SerializeJSON_ArrayBeginView(vl_serialize_context *ctx, view v)
 static bool VL_SerializeJSON_ArrayEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Array, "Error: Last json element was not an array and called VL_ArrayEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Array, "Error: Last json element was not an array and called VL_ArrayEnd");
     if(ctx->as.serialize.indent > 0 && scope->prev_needs_comma) {
         SbAppendf(&ctx->output, "\n%*s", (int)(ctx->as.serialize.indent*(ctx->scopes.count - 1)), "");
     }
@@ -361,10 +176,10 @@ static void VL_SerializeC99_Initializer_ElementBegin(vl_serialize_context *ctx)
 static bool VL_SerializeC99_Initializer_AttributeNameView(vl_serialize_context *ctx, view name)
 {
     ctx->ElementBegin(ctx);
-    AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
+    VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
-    AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
+    VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
     
     DaAppend(&ctx->output, '.');
     VL__SerializeViewNoElement(ctx, name);
@@ -386,7 +201,7 @@ static bool VL_SerializeC99_Initializer_ArrayBeginView(vl_serialize_context *ctx
 static bool VL_SerializeC99_Initializer_ArrayEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Array, "Error: Last C literal element was not an array and called VL_ArrayEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Array, "Error: Last C literal element was not an array and called VL_ArrayEnd");
     if(ctx->as.serialize.indent > 0 && scope->prev_needs_comma) {
         SbAppendf(&ctx->output, "\n%*s", (int)(ctx->as.serialize.indent*(ctx->scopes.count - 1)), "");
     }
@@ -422,7 +237,7 @@ static void VL_SerializeXML_ElementBegin(vl_serialize_context *ctx)
 
 static void VL_SerializeXML_ElementEnd(vl_serialize_context *ctx)
 {
-    AssertMsg(ctx->scopes.count > 0, "Must be in a scope to call ElementEnd");
+    VL_AssertMsg(ctx->scopes.count > 0, "Must be in a scope to call ElementEnd");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
     scope->prev_needs_comma = true;
     scope->did_key = false;
@@ -476,9 +291,9 @@ static bool VL_SerializeXML_ObjectBegin(vl_serialize_context *ctx)
 static bool VL_SerializeXML_AttributeNameView(vl_serialize_context *ctx, view name)
 {
     ctx->ElementBegin(ctx);
-    AssertMsg(ctx->scopes.count > 0, "Error: Must be in a scope before adding an attribute");
+    VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in a scope before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
+    VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
     
     SbAppendf(&ctx->output, "<"VIEW_FMT">", VIEW_ARG(name));
     scope->current_elem = name;
@@ -491,7 +306,7 @@ static bool VL_SerializeXML_AttributeNameView(vl_serialize_context *ctx, view na
 static bool VL_SerializeXML_ObjectEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Last XML element was not an array and called VL_ArrayEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Last XML element was not an array and called VL_ArrayEnd");
     ctx->as.serialize.as.XML.should_pop_scope = true;
     ctx->ElementEnd(ctx);
     scope = &ctx->scopes.items[ctx->scopes.count - 1];
@@ -513,7 +328,7 @@ static bool VL_SerializeXML_ArrayBeginView(vl_serialize_context *ctx, view elem_
 static bool VL_SerializeXML_ArrayEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Array, "Error: Outer scope was not an array and called VL_ArrayEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Array, "Error: Outer scope was not an array and called VL_ArrayEnd");
     ctx->as.serialize.as.XML.should_pop_scope = true;
     ctx->ElementEnd(ctx);
     vl_serialize_scope *outer_scope = &ctx->scopes.items[ctx->scopes.count - 1];
@@ -602,9 +417,9 @@ static bool VL_SerializeTOML_ObjectBegin(vl_serialize_context *ctx)
 static bool VL_SerializeTOML_AttributeNameView(vl_serialize_context *ctx, view name)
 {
     //ctx->ElementBegin(ctx);
-    AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
+    VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
     ctx->as.serialize.current_elem = name;
 
     return true;
@@ -613,7 +428,7 @@ static bool VL_SerializeTOML_AttributeNameView(vl_serialize_context *ctx, view n
 static bool VL_SerializeTOML_ObjectEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Object, "Error: Last toml element was not an object and called VL_ObjectEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Last toml element was not an object and called VL_ObjectEnd");
     if(!scope->scope_needs_newline) {
         ctx->as.serialize.as.TOML.count_non_newline_scopes--;
         if(ctx->as.serialize.indent > 0 && scope->prev_needs_comma) {
@@ -631,7 +446,7 @@ static bool VL_SerializeTOML_ObjectEnd(vl_serialize_context *ctx)
 static bool VL_SerializeTOML_ArrayBeginView(vl_serialize_context *ctx, view elem_name)
 {
     (void)elem_name; // NOTE: TOML doesn't give a name to array elements
-    AssertMsg(ctx->scopes.count > 0, "Error: An outmost scope of an array is not allowed in TOML");
+    VL_AssertMsg(ctx->scopes.count > 0, "Error: An outmost scope of an array is not allowed in TOML");
 
     ctx->as.serialize.as.TOML.scope_type_to_push = SerializeScope_Array;
     ctx->as.serialize.as.TOML.should_push_scope = true;
@@ -647,7 +462,7 @@ static bool VL_SerializeTOML_ArrayBeginView(vl_serialize_context *ctx, view elem
 static bool VL_SerializeTOML_ArrayEnd(vl_serialize_context *ctx)
 {
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
-    AssertMsg(scope->type == SerializeScope_Array, "Error: Last toml element was not an array and called VL_ArrayEnd");
+    VL_AssertMsg(scope->type == SerializeScope_Array, "Error: Last toml element was not an array and called VL_ArrayEnd");
     ctx->as.serialize.as.TOML.count_non_newline_scopes--;
     if(ctx->as.serialize.indent > 0 && scope->prev_needs_comma) {
         SbAppendf(&ctx->output, "\n%*s", (int)(ctx->as.serialize.indent*ctx->as.serialize.as.TOML.count_non_newline_scopes), "");
@@ -765,7 +580,7 @@ SERIALIZE_PROC vl_serialize_context GetSerializeContext_Impl(GetSerializeContext
         } break;
 
         default: {
-            AssertMsg(false, "Unknown serialize type");
+            VL_AssertMsg(false, "Unknown serialize type");
         } break;
     }
 
@@ -1029,7 +844,7 @@ static bool VL_SerializeExpectString(vl_serialize_context *ctx, char **val)
 
 SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeContext_opts opt)
 {
-    AssertMsgAlways(opt.buffer || opt.filename, "Error: Must be given a buffer with data or a file to read from");
+    VL_AssertMsgAlways(opt.buffer || opt.filename, "Error: Must be given a buffer with data or a file to read from");
     vl_serialize_context result = {0};
     result.type = opt.type;
     if(!opt.buffer) {
@@ -1040,7 +855,7 @@ SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeCon
         mem_zero((void*)opt.buffer, opt.buffer_size);
         result.as.deserialize.must_free_chunk_buffer = true;
     } else if(opt.filename) {
-        AssertMsgAlways(opt.buffer_size >= DEFAULT_PARSE_CHUNK_SIZE, "Error: buffer size must be at least DEFAULT_PARSE_CHUNK_SIZE size");
+        VL_AssertMsgAlways(opt.buffer_size >= DEFAULT_PARSE_CHUNK_SIZE, "Error: buffer size must be at least DEFAULT_PARSE_CHUNK_SIZE size");
     }
     result.as.deserialize.file_chunk.Buffer = (uint8_t*)opt.buffer;
     result.as.deserialize.file_chunk.BufferSize = opt.buffer_size;
@@ -1075,11 +890,11 @@ SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeCon
         case SerializeType_XML:
         case SerializeType_TOML:
         case SerializeType_C99_Initializer: {
-            AssertMsgAlways(false, "Deserializing not supported for chosen type");
+            VL_AssertMsgAlways(false, "Deserializing not supported for chosen type");
         } break;
 
         default: {
-            AssertMsg(false, "Unknown serialize type");
+            VL_AssertMsg(false, "Unknown serialize type");
         } break;
     }
 
@@ -1189,6 +1004,3 @@ SERIALIZE_PROC void VL_SerializeView(vl_serialize_context *ctx, view v)
     }
     ctx->ElementEnd(ctx);
 }
-
-#endif // VL_SERIALIZE_IMPLEMENTATION
-#endif // VL_SERIALIZE_H
