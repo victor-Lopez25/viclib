@@ -40,6 +40,12 @@ To download the header only lib:
 wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/viclib.h
 ```
 
+Or use the compositor yourself:
+```console
+gcc compositor.c -o compositor[.exe]
+./compositor
+```
+
 ### WARNING: preferably use latest release and not a commit to main, since it could be broken
 
 ## Quick start
