@@ -14,7 +14,6 @@ Can be compiled as c++ too!
  - Some file operations (filetime, read/write entirefile, getfiletype)
 
 ### vl_build includes:
- - viclib.h since it depends on it
  - string builder implementation (string_builder)
  - list implementation (Da*)
  - File operations (read, write, copy, delete, rename)
