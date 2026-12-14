@@ -1,626 +1,18 @@
-// [vl_build.h](https://github.com/victor-Lopez25/viclib) © 2025 by [Víctor López Cortés](https://github.com/victor-Lopez25) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-// version: 1.5.7
-#ifndef VL_BUILD_H
-#define VL_BUILD_H
-
-#if !defined(_WIN32) && !defined(_GNU_SOURCE)
-# define _GNU_SOURCE
-#endif
-
-// Huge TODO: Try to do this without stdlib.h?
-#include <stdlib.h>
-#include <string.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <errno.h>
-
-#ifndef VICLIB_PATH
-# define VICLIB_PATH "viclib.h"
-#endif
-
-#if defined(VL_BUILD_IMPLEMENTATION) && !defined(VICLIB_IMPLEMENTATION)
-# define VICLIB_IMPLEMENTATION
-#endif
-
-#if defined(_WIN32)
-# if !defined(_CRT_SECURE_NO_WARNINGS)
-#  define _CRT_SECURE_NO_WARNINGS
-# endif
-#include <direct.h>
-#include <io.h>
-#else
-
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <sys/stat.h>
-#endif
-
-#define VL_INC_STDIO_H
-#define VL_INC_STDLIB_H
-#define VL_INC_STRING_H
-#include VICLIB_PATH
-
-#define VL_REALLOC realloc
-#define VL_FREE free
-
-#if defined(__GNUC__) || defined(__clang__)
-//   https://gcc.gnu.org/onlinedocs/gcc-4.7.2/gcc/Function-Attributes.html
-#    ifdef __MINGW_PRINTF_FORMAT
-#        define VL_PRINTF_FORMAT(STRING_INDEX, FIRST_TO_CHECK) __attribute__ ((format (__MINGW_PRINTF_FORMAT, STRING_INDEX, FIRST_TO_CHECK)))
-#    else
-#        define VL_PRINTF_FORMAT(STRING_INDEX, FIRST_TO_CHECK) __attribute__ ((format (printf, STRING_INDEX, FIRST_TO_CHECK)))
-#    endif // __MINGW_PRINTF_FORMAT
-#else
-// MSVC can't do this iirc
-#    define VL_PRINTF_FORMAT(STRING_INDEX, FIRST_TO_CHECK)
-#endif
-
-#if COMPILER_CL
-#define VL_TODO(msg) PRAGMA(message(LOC_MSVC_STR ": TODO: " msg))
-#else
-#define VL_TODO(msg) PRAGMA(message("TODO: " msg))
-#endif
-
-#ifndef PRINT_TIME_Fmt
-# define PRINT_TIME_Fmt U64_Fmt"mins %02usecs %03u.%03u%03ums"
-#endif
-
-#ifndef PRINT_TIME_Arg
-# define PRINT_TIME_Arg(time) (time/60000000000), (uint32_t)((time/1000000000)%60), \
-    (uint32_t)((time/1000000)%1000), (uint32_t)((time/1000)%1000), (uint32_t)(time%1000)
-#endif
-
-#define LogTimeBetween(stmt, msg) \
-    do { \
-        u64 glue(timer_, __LINE__) = VL_GetNanos(); \
-        stmt;                                             \
-        glue(timer_, __LINE__) = VL_GetNanos() - glue(timer_, __LINE__); \
-        VL_Log(VL_INFO, "%sTime taken: " PRINT_TIME_Fmt, msg, PRINT_TIME_Arg(glue(timer_, __LINE__))); \
-    } while(0)
-
-/* Returns a struct initializer with items in the first element and count in the second */
-#define VL_GetSlice(type, ...) \
-    {(type[]){__VA_ARGS__}, sizeof((type[]){__VA_ARGS__})/sizeof(type)}
-#define VL_GetDaSlice(type, ...) \
-    {.items = (type[]){__VA_ARGS__}, \
-     .count = sizeof((type[]){__VA_ARGS__})/sizeof(type), \
-     .capacity = 0}
-
-#define VL_GetStrSlice(...) VL_GetSlice(const char*, __VA_ARGS__)
-#define VL_GetDaStrSlice(...) VL_GetDaSlice(const char*, __VA_ARGS__)
-
-typedef enum {
-    VL_ECHO,
-    VL_INFO,
-    VL_WARNING,
-    VL_ERROR,
-    VL_QUIET = 8, // in case you want to put something before
-} vl_log_level;
-
-extern vl_log_level VL_MinimalLogLevel;
-VLIBPROC void VL_Log(vl_log_level lvl, const char *fmt, ...) VL_PRINTF_FORMAT(2, 3);
-
-typedef struct {
-    const char **items;
-    size_t count;
-    size_t capacity;
-} vl_file_paths;
-
-struct VL_CopyDirectoryRecursively_opts {
-    const char *src;
-    const char *dst;
-    const char *ext;
-};
-
-VLIBPROC bool MkdirIfNotExist(const char *path);
-VLIBPROC bool VL_CopyFile(const char *src, const char *dst);
-#ifdef __cplusplus
-/* CopyDirectoryRecursively(src, dst, ext) or (src) or (src, dst) */
-#define VL_CopyDirectoryRecursively(src_path, ...) \
-    VL_CopyDirectoryRecursively_Opt(VL_CopyDirectoryRecursively_opts{(src_path, __VA_ARGS__)})
-#else
-#define VL_CopyDirectoryRecursively(src_path, ...) \
-    VL_CopyDirectoryRecursively_Opt((struct VL_CopyDirectoryRecursively_opts){.src = (src_path), __VA_ARGS__})
-#endif
-VLIBPROC bool VL_CopyDirectoryRecursively_Impl(const char *src_path, const char *dst_path, const char *ext);
-VLIBPROC bool VL_CopyDirectoryRecursively_Opt(struct VL_CopyDirectoryRecursively_opts opt);
-VLIBPROC bool VL_ReadDirectoryFilesRecursively(const char *parent, vl_file_paths *children);
-VLIBPROC bool VL_ReadEntireDir(const char *parent, vl_file_paths *children);
-VLIBPROC bool VL_DeleteFile(const char *path);
-
-// Initial capacity of a dynamic array
-#ifndef VL_DA_INIT_CAP
-# define VL_DA_INIT_CAP 256
-#endif
-
-#ifdef __cplusplus
-#define VL_DECLTYPE_CAST(T) (decltype(T))
-#else
-#define VL_DECLTYPE_CAST(T)
-#endif
-
-#define DaReserve(da, ExpectedCapacity)                                                  \
-    do {                                                                                 \
-        if((ExpectedCapacity) > (da)->capacity) {                                        \
-            if((da)->capacity == 0) {                                                    \
-                AssertMsg((da)->count == 0,                                              \
-                  "Error: the dyn array has a count > 0 but a 0 capacity\n"              \
-                  "A possible cause is VL_GetSlice. It should only be used when not resizing"); \
-                (da)->capacity = VL_DA_INIT_CAP;                                         \
-            }                                                                            \
-            while((ExpectedCapacity) > (da)->capacity) {                                 \
-                (da)->capacity *= 2;                                                     \
-            }                                                                            \
-            (da)->items = VL_DECLTYPE_CAST((da)->items)VL_REALLOC((da)->items, (da)->capacity * sizeof(*(da)->items)); \
-            Assert((da)->items != NULL && "Buy more RAM lol");                           \
-        }                                                                                \
-    } while(0)
-
-#define DaAppendMany(da, NewItems, NewItemCount)                                        \
-    do {                                                                                \
-        DaReserve((da), (da)->count + (NewItemCount));                                  \
-        memcpy((da)->items + (da)->count, (NewItems), (NewItemCount)*sizeof(*(da)->items)); \
-        (da)->count += (NewItemCount);                                                  \
-    } while(0)
-
-#define DaAppend(da, item)                   \
-    do {                                     \
-        DaReserve((da), (da)->count + 1);    \
-        (da)->items[(da)->count++] = (item); \
-    } while(0)
-
-#define DaFree(da) VL_FREE((da).items)
-#define DaRemoveUnordered(da, i)                     \
-    do {                                             \
-        size_t j = (i);                              \
-        Assert(j < (da)->count);                     \
-        (da)->items[j] = (da)->items[--(da)->count]; \
-    } while(0)
-
-#define DaForeach(Type, it, da) for(Type *it = (da)->items; it < (da)->items + (da)->count; ++it)
-
-typedef struct {
-    char *items;
-    size_t count;
-    size_t capacity;
-} string_builder;
-
-VLIBPROC bool SbReadEntireFile(const char *path, string_builder *sb);
-// Does not append null terminator to sb
-VLIBPROC int SbAppendf(string_builder *sb, const char *fmt, ...) VL_PRINTF_FORMAT(2, 3);
-VLIBPROC bool SbPadAlign(string_builder *sb, size_t size);
-
-#define SbAppendBuf(sb, buf, size) DaAppendMany(sb, buf, size)
-// does not include null character
-#define SbAppendCstr(sb, cstr)  \
-    do {                        \
-        const char *s = (cstr); \
-        size_t n##_##__LINE__ = strlen(s);   \
-        DaAppendMany(sb, s, n##_##__LINE__); \
-    } while (0)
-
-#define SbAppendNull(sb) DaAppend(sb, 0)
-#define SbFree(sb) VL_FREE((sb).items)
-
-typedef struct {
-    vl_proc *items;
-    size_t count;
-    size_t capacity;
-} vl_procs;
-
-// Wait until the process has finished
-VLIBPROC bool VL_ProcWait(vl_proc proc);
-
-// Pretty hard to understand, so it's marked as private
-VLIBPROC int VL__ProcWaitAsync(vl_proc proc, int ms);
-
-// Wait until all the processes have finished
-VLIBPROC bool VL_ProcsWait(vl_procs procs);
-
-// Wait until all the processes have finished and empty the procs array.
-VLIBPROC bool VL_ProcsFlush(vl_procs *procs);
-
-typedef struct {
-    const char **items;
-    size_t count;
-    size_t capacity;
-#if OS_WINDOWS
-    bool msvc_linkflags; // need some way to know if you specified /link at some point
-#endif
-} vl_cmd;
-
-typedef struct {
-    vl_cmd *cmd;
-    // Run the command asynchronously appending its VL_Proc to the provided VL_Procs array
-    vl_procs *async;
-    // Maximum processes in the .async list.
-    size_t maxProcs;
-    // redirect to file. 'NUL' and '/dev/null' will work on both windows and linux
-    const char *stdinPath;
-    const char *stdoutPath;
-    const char *stderrPath;
-} vl_cmd_opts;
-
-// Render a string representation of a command into a string builder. Keep in mind the the
-// string builder is not NULL-terminated by default. Use SbAppendNull if you plan to
-// use it as a C string.
-VLIBPROC void VL_CmdRender(vl_cmd cmd, string_builder *render);
-
-VLIBPROC bool CmdRun_Opt(vl_cmd_opts opt);
-
-#ifdef __cplusplus
-/* '/dev/null' on windows will be automatically changed to 'NUL' and vice versa */
-#define CmdRun(Cmd, ...) CmdRun_Opt(vl_cmd_opts{(Cmd), __VA_ARGS__})
-
-template<typename... Args>
-static inline void VL_CppWrapper_CmdAppend(vl_cmd *cmd, Args... strs)
-{
-    const char *args[] = { strs... };
-    DaAppendMany(cmd, args, sizeof(args)/sizeof(args[0]));
-}
-#define CmdAppend(cmd, ...) VL_CppWrapper_CmdAppend(cmd, __VA_ARGS__)
-#else
-/* '/dev/null' on windows will be automatically changed to 'NUL' and vice versa */
-#define CmdRun(Cmd, ...) CmdRun_Opt((vl_cmd_opts){.cmd = (Cmd), __VA_ARGS__})
-
-#define CmdAppend(cmd, ...) \
-    DaAppendMany(cmd, \
-                  ((const char*[]){__VA_ARGS__}), \
-                  (sizeof((const char*[]){__VA_ARGS__})/sizeof(const char*)))
-#endif
-
-#define CmdExtend(cmd, other_cmd) \
-    DaAppendMany(cmd, (other_cmd)->items, (other_cmd)->count)
-
-#define CmdFree(cmd) VL_FREE(cmd.items)
-
-VLIBPROC int VL_GetCountProcs(void);
-
-VLIBPROC vl_proc VL_CmdStartProcess(vl_cmd cmd, vl_fd *fdin, vl_fd *fdout, vl_fd *fderr, bool render);
-
-VLIBPROC char *temp_sprintf(const char *fmt, ...) VL_PRINTF_FORMAT(1, 2);
-
-#ifndef VL_PUSHD_BUF_MAX
-# define VL_PUSHD_BUF_MAX 32
-#endif
-
-struct vl__pushd_buf_type {
-    const char *items[VL_PUSHD_BUF_MAX];
-    int count;
-};
-extern struct vl__pushd_buf_type VL__pushDirectoryBuffer;
-
-// Given any path returns the last part of that path.
-// "/path/to/a/file.c" -> "file.c"; "/path/to/a/directory" -> "directory"
-VLIBPROC const char *VL_PathName(const char *path);
-VLIBPROC bool VL_Rename(const char *old, const char *New);
-VLIBPROC const char *VL_temp_GetCurrentDir(void);
-VLIBPROC bool VL_SetCurrentDir(const char *path);
-VLIBPROC bool VL_Pushd(const char *path);
-VLIBPROC bool VL_Popd(void);
-// Returns you the directory part of the path allocated on the temporary storage.
-VLIBPROC char *VL_temp_DirName(const char *path);
-VLIBPROC char *VL_temp_FileName(const char *path);
-VLIBPROC char *VL_temp_FileExt(const char *path);
-VLIBPROC char *VL_temp_RunningExecutablePath(void);
-
-VLIBPROC bool VL_GetLastWriteTime(const char *file, u64 *writeTime);
-
-// Only checks the filetime of all the input files vs output file
-#define VL_NeedsRebuild(out, in, ...) VL_NeedsRebuild_Impl(out, ((const char*[]){in, __VA_ARGS__}), sizeof((const char*[]){in, __VA_ARGS__})/sizeof(const char*))
-VLIBPROC int VL_NeedsRebuild_Impl(const char *output_path, const char **input_paths, size_t input_paths_count);
-
-#ifndef VL_BUILD_FILENAME_HASH
-#define VL_BUILD_FILENAME_HASH(v, hash) do {\
-    /* djb2 */ \
-    hash = 5381; \
-    for(int hashIdx = 0; hashIdx < (int)v.count; hashIdx++) \
-        hash = ((hash << 5) + hash) + v.items[hashIdx]; /* hash * 33 + c */ \
-    } while(0)
-#endif // VL_BUILD_FILENAME_HASH
-
-// 0 is default so if none is chosen, use the current compiler
-typedef enum {
-#if COMPILER_GCC
-    CCompiler_GCC = 0,
-    CCompiler_Clang,
-    CCompiler_MSVC,
-    CCompiler_TCC,
-#elif COMPILER_CLANG
-    CCompiler_Clang = 0,
-    CCompiler_GCC,
-    CCompiler_MSVC,
-    CCompiler_TCC,
-#elif COMPILER_CL
-    CCompiler_MSVC = 0,
-    CCompiler_Clang,
-    CCompiler_GCC,
-    CCompiler_TCC,
-#elif COMPILER_TCC
-    CCompiler_TCC = 0,
-    CCompiler_Clang,
-    CCompiler_MSVC,
-    CCompiler_GCC,
-#endif
-} vl_c_compiler;
-
-struct compiler_info_opts {
-    vl_cmd *cmd;
-    vl_c_compiler cc;
-};
-
-#if OS_WINDOWS
-# define VL_EXE_EXTENSION ".exe"
-# define VL_DLL_EXTENSION ".dll"
-#else
-# define VL_EXE_EXTENSION
-# if __APPLE__
-#  define VL_DLL_EXTENSION ".dynlib"
-# else
-#  define VL_DLL_EXTENSION ".so"
-# endif
-#endif
-
-#if COMPILER_CL
-# define VL_OBJ_EXT ".obj"
-#elif COMPILER_GCC || COMPILER_CLANG || COMPILER_TCC
-# define VL_OBJ_EXT ".o"
-#endif
-
-VLIBPROC void VL_cc_Opt(struct compiler_info_opts opt);
-#define VL_cc(Cmd, ...) VL_cc_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__})
-
-VLIBPROC void VL_ccWarnings_Opt(struct compiler_info_opts opt);
-#define VL_ccWarnings(Cmd, ...) VL_ccWarnings_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__})
-
-VLIBPROC void VL_ccWarningsAsErrors_Opt(struct compiler_info_opts opt);
-#define VL_ccWarningsAsErrors(Cmd, ...) VL_ccWarningsAsErrors_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__})
-
-VLIBPROC void VL_ccOutput_Opt(struct compiler_info_opts opt, const char *output);
-#define VL_ccOutput(Cmd, out, ...) VL_ccOutput_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__}, out)
-
-VLIBPROC void VL_ccDebug_Opt(struct compiler_info_opts opt);
-#define VL_ccDebug(Cmd, ...) VL_ccDebug_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__})
-
-VLIBPROC void VL_ccLib_Opt(struct compiler_info_opts opt, const char *lib);
-#define VL_ccLib(Cmd, lib, ...) VL_ccLib_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__}, lib)
-
-VLIBPROC void VL_ccIncludepath_Opt(struct compiler_info_opts opt, const char *includepath);
-#define VL_ccIncludePath(Cmd, includepath, ...) VL_ccLibpath_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__}, includepath)
-
-VLIBPROC void VL_ccLibpath_Opt(struct compiler_info_opts opt, const char *libpath);
-#define VL_ccLibpath(Cmd, libpath, ...) VL_ccLibpath_Opt((struct compiler_info_opts){.cmd = (Cmd), __VA_ARGS__}, libpath)
-
-typedef enum {
-    Compile_Executable = 0,
-    Compile_Object,
-    Compile_DynamicLibrary,
-    Compile_StaticLibrary,
-} vl_compile_type;
-
-typedef enum {
-    Optimize_Nothing = 0,
-    Optimize_Speed = 1, /* -O3 for gcc, clang, -O2 for msvc */
-    Optimize_Size = 2, /* -Os for gcc, clang, msvc */
-} vl_optimization_option;
-
-typedef struct {
-    vl_c_compiler cc;
-    vl_compile_type type;
-    vl_optimization_option optimize;
-
-    bool debug; /* Adds "-g", "-Zi" or nothing */
-    bool incremental; /* only for msvc */
-    bool gcSections; /* adds "-Wl,--gc-sections", "-opt:ref" or nothing */
-    bool warnings; /* adds "-Wall -Wextra", "-W4" or nothing */
-    bool warningsAsErrors; /* adds "-Werror", "-WX" or nothing */
-    vl_file_paths sourceFiles;
-    const char *output;
-    const char *outputDir;
-    vl_file_paths includePaths;
-    vl_file_paths extraCompilerFlags;
-
-    /* One of these will get chosen, use for disabling specific warnings, etc. */
-    vl_file_paths extraMsvcFlags; /* msvc specific flags */
-    vl_file_paths extraGccClangFlags; /* common gcc/clang/tcc flags */
-    vl_file_paths extraGccFlags; /* gcc specific flags */
-    vl_file_paths extraClangFlags; /* clang specific flags */
-
-    vl_file_paths libPaths;
-    vl_file_paths libs;
-} vl_compile_ctx;
-
-/* Example usage:
-```c
-vl_cmd cmd = {0};
-vl_compile_ctx ctx = {
-    .debug = true,
-    .warnings = true,
-    .sourceFiles = VL_GetDaStrSlice("main.c"),
-    .output = "example", // extension is added in VL_CCompile()
-};
-// default output is executable
-if(!VL_CCompile(&cmd, &ctx)) {
-    fprintf(stderr, "Failed to compile main.c\n");
-}
-```
- */
-VLIBPROC bool VL_CCompile_Opt(vl_compile_ctx *ctx, vl_cmd_opts opt);
-#define VL_CCompile(Cmd, ctx, ...) \
-    VL_CCompile_Opt((ctx), (vl_cmd_opts){.cmd = (Cmd), __VA_ARGS__})
-
-// Checks the filetime of all input files and all files #included by them
-VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx);
-
-VLIBPROC char *VL_GetFilePathFromCompileCtx(vl_compile_ctx *ctx);
-
-typedef enum {
-    VL_INSTALL_MODE_RELEASE,
-    VL_INSTALL_MODE_RELEASE_WITH_DEBUG,
-    VL_INSTALL_MODE_DEBUG,
-} vl_install_mode;
-
-typedef struct {
-    vl_c_compiler cc;
-    vl_install_mode mode;
-    const char *installDir; // if not specified, won't do `cmake --install`
-    vl_file_paths libs;
-    vl_file_paths extraCompilerFlags;
-} vl_install_info;
-
-#ifndef VL_CMAKE_MSVC_GENERATOR
-#define VL_CMAKE_MSVC_GENERATOR "Visual Studio 17 2022"
-#endif
-
-#ifndef VL_CMAKE_MINGW_GENERATOR
-#define VL_CMAKE_MINGW_GENERATOR "MinGW Makefiles"
-#endif
-
-#ifndef VL_CMAKE_MSYS_GENERATOR
-#define VL_CMAKE_MSYS_GENERATOR "MSYS Makefiles"
-#endif
-
-#ifndef VL_CMAKE_UNIX_GENERATOR
-#define VL_CMAKE_UNIX_GENERATOR "Unix Makefiles"
-#endif
-
-#ifndef VL_CMAKE_GCC_GENERATOR
-#if OS_WINDOWS
-#define VL_CMAKE_GCC_GENERATOR VL_CMAKE_MINGW_GENERATOR
-#else
-#define VL_CMAKE_GCC_GENERATOR VL_CMAKE_UNIX_GENERATOR
-#endif
-#endif
-
-#ifndef VL_CMAKE_CLANG_GENERATOR
-#if OS_WINDOWS
-#define VL_CMAKE_CLANG_GENERATOR VL_CMAKE_MINGW_GENERATOR
-#else
-#define VL_CMAKE_CLANG_GENERATOR VL_CMAKE_UNIX_GENERATOR
-#endif
-#endif
-
-/* Dependencies:
-· git: used to clone SDL repo
-> On linux - make sure you have installed: https://wiki.libsdl.org/SDL3/README-linux#build-dependencies
-> On windows - cmake: used to build & install SDL
-
-> Directory structure made by this function:
- dynamic_libs
- include
- └───SDL3
- lib
- vendor
- ├───SDL
- ├───SDL-build-clang
- ├───SDL-build-gcc
- └───SDL-build-msvc
- *depending on what compiler was chosen it will use vendor/SDL-build-[clang|gcc|msvc]
-
-Usage:
-```c
-vl_cmd cmd = {0};
-vl_install_info sdlInfo = {
-    .mode = VL_INSTALL_MODE_RELEASE, // default to RELEASE
-    .cc = CCompiler_MSVC, // default to current compiler
-};
-if(!Install_SDL3(&cmd, &sdlInfo)) {
-    VL_Log(VL_ERROR, "Could not install SDL3");
-    return -1;
-}
-
-vl_compile_ctx ctx = {
-    .cc = CCompiler_MSVC,
-    .debug = true,
-    .warnings = true,
-    .sourceFiles = VL_GetDaStrSlice("main.c"),
-    .output = "example",
-    .includePaths = VL_GetDaStrSlice("include"),
-    .extraCompilerFlags = sdlInfo.extraCompilerFlags, // used for rpath
-    .libs = sdlInfo.libs,
-    .libPaths = VL_GetDaStrSlice("lib"),
-};
-if(!VL_CCompile(&cmd, &ctx)) {
-    VL_Log(VL_ERROR, "Failed to compile main.c");
-    return -1;
-}
-
-VL_InstallInfoFree(sdlInfo); // remember to free!
-```
-**/
-bool Install_SDL3(vl_cmd *cmd, vl_install_info *info);
-
-#define VL_InstallInfoFree(info) DaFree(info.libs); DaFree(info.extraCompilerFlags)
-
-///////////////////////////////////////////////////////////////
-
-#if OS_WINDOWS
-# if COMPILER_CL
-#  define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "cl.exe", "-nologo", "-FC", "-GR-", "-EHa", temp_sprintf("/Fe:%s", bin_path), src_path, "-W4", "-D_CRT_SECURE_NO_WARNINGS"
-#  define VL_CC_DEBUG_INFO "-Zi"
-# elif COMPILER_GCC
-#  if defined(__cplusplus)
-#   define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "gcc", "-x", "c++", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#   define VL_CC_DEBUG_INFO "-g"
-#  else
-#   define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "gcc", "-x", "c", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#   define VL_CC_DEBUG_INFO "-g"
-#  endif
-# elif COMPILER_CLANG
-#  if defined(__cplusplus)
-#   define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "clang", "-x", "c++", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#   define VL_CC_DEBUG_INFO "-g"
-#  else
-#   define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "clang", "-x", "c", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#   define VL_CC_DEBUG_INFO "-g"
-#  endif
-# elif COMPILER_TCC
-#  define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "tcc", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#  define VL_CC_DEBUG_INFO "-g"
-# endif
-#else
-# if defined(__cplusplus)
-#  define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "cc", "-x", "c++", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#  define VL_CC_DEBUG_INFO "-g"
-# else
-#  define VL_DEFAULT_REBUILD_URSELF(bin_path, src_path) "cc", "-x", "c", "-o", bin_path, src_path, "-Wall", "-Wextra"
-#  define VL_CC_DEBUG_INFO "-g"
-# endif
-#endif
-
-#ifndef VL_REBUILD_URSELF
-// In case you just want to add something in, like a "-D" which works on every compiler the same
-# define VL_REBUILD_URSELF(bin_path, src_path) VL_DEFAULT_REBUILD_URSELF(bin_path, src_path)
-#endif
-
-// stolen from nob.h, made it better (imo)
-VLIBPROC void VL__GoRebuildUrself(int argc, char **argv, const char **src_paths, size_t path_count);
-
-#ifdef __cplusplus
-template<typename... Args>
-static inline void VL_CppWrapper_GoRebuildUrself(int argc, char **argv, Args... sourceFiles)
-{
-    const char *src[] = { sourceFiles... };
-    VL__GoRebuildUrself(argc, argv, src, sizeof(src)/sizeof(src[0]));
-}
-#define VL_GO_REBUILD_URSELF(argc, argv, ...) VL_CppWrapper_GoRebuildUrself(argc, argv, __FILE__, __VA_ARGS__)
-#else
-#define VL_GO_REBUILD_URSELF(argc, argv, ...) VL__GoRebuildUrself(argc, argv, ((const char*[]){__FILE__, __VA_ARGS__}), sizeof((const char*[]){__FILE__, __VA_ARGS__})/sizeof(const char*))
-#endif
-
-#if OS_WINDOWS
-VLIBPROC char *Win32_ErrorMessage(DWORD err);
-#endif
-
-#ifdef VL_BUILD_IMPLEMENTATION
+/*
+file: vl_build.c
+date: 13 Dec. 2026
+author: Víctor López Cortés
+version: 1.5.7
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+*/
 
 vl_log_level VL_MinimalLogLevel = VL_ECHO;
 
-#if !OS_WINDOWS
+#if !defined(_WIN32)
 #include <dirent.h>
 #endif
 
-#if OS_WINDOWS
+#if defined(_WIN32)
 
 struct dirent {
     char d_name[MAX_PATH+1];
@@ -632,46 +24,12 @@ static DIR *opendir(const char *dirpath);
 static struct dirent *readdir(DIR *dirp);
 static int closedir(DIR *dirp);
 
-// Base on https://stackoverflow.com/a/75644008
-// > .NET Core uses 4096 * sizeof(WCHAR) buffer on stack for FormatMessageW call. And...thats it.
-// >
-// > https://github.com/dotnet/runtime/blob/3b63eb1346f1ddbc921374a5108d025662fb5ffd/src/coreclr/utilcode/posterror.cpp#L264-L265
-#ifndef VL_WIN32_ERR_MSG_SIZE
-#define VL_WIN32_ERR_MSG_SIZE (4 * 1024)
-#endif // VL_WIN32_ERR_MSG_SIZE
-
-VLIBPROC char *Win32_ErrorMessage(DWORD err)
-{
-    static char win32ErrMsg[VL_WIN32_ERR_MSG_SIZE] = {0};
-    DWORD errMsgSize = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, err, LANG_USER_DEFAULT, win32ErrMsg,
-                                      VL_WIN32_ERR_MSG_SIZE, NULL);
-
-    if(errMsgSize == 0) {
-        if(GetLastError() != ERROR_MR_MID_NOT_FOUND) {
-            if(sprintf(win32ErrMsg, "Could not get error message for 0x%lX", err) > 0) {
-                return (char*)&win32ErrMsg;
-            } else {
-                return NULL;
-            }
-        } else {
-            if(sprintf(win32ErrMsg, "Invalid Windows Error code (0x%lX)", err) > 0) {
-                return (char*)&win32ErrMsg;
-            } else {
-                return NULL;
-            }
-        }
-    }
-
-    while(errMsgSize > 1 && isspace(win32ErrMsg[errMsgSize - 1])) {
-        win32ErrMsg[--errMsgSize] = '\0';
-    }
-
-    return win32ErrMsg;
-}
 #endif
 
 VLIBPROC void VL_Log(vl_log_level lvl, const char *fmt, ...)
 {
+    // TODO: ability to specify VL_Log callback?
+
     if(lvl < VL_MinimalLogLevel) return;
 
     switch(lvl) {
@@ -686,7 +44,7 @@ VLIBPROC void VL_Log(vl_log_level lvl, const char *fmt, ...)
             fprintf(stderr, "[ERROR] ");
         } break;
         case VL_QUIET: return;
-        default: Assert(!"Unreachable");
+        default: VL_Assert(!"Unreachable");
     }
 
     va_list args;
@@ -698,7 +56,7 @@ VLIBPROC void VL_Log(vl_log_level lvl, const char *fmt, ...)
 
 VLIBPROC bool MkdirIfNotExist(const char *path)
 {
-#if OS_WINDOWS
+#if defined(_WIN32)
     int result = _mkdir(path);
 #else
     int result = mkdir(path, 0755);
@@ -719,7 +77,7 @@ VLIBPROC bool MkdirIfNotExist(const char *path)
 VLIBPROC bool VL_CopyFile(const char *src, const char *dst)
 {
     VL_Log(VL_ECHO, "copying %s -> %s", src, dst);
-#if OS_WINDOWS
+#if defined(_WIN32)
     if(!CopyFile(src, dst, false)) {
         VL_Log(VL_ERROR, "Could not copy file: %s", Win32_ErrorMessage(GetLastError()));
         return false;
@@ -730,9 +88,9 @@ VLIBPROC bool VL_CopyFile(const char *src, const char *dst)
     int dst_fd = -1;
     size_t bufSize = 32*1024;
     size_t tempMark = temp_save();
-    char *buf = (char*)temp_alloc(bufSize, .Alignment = 1);
+    char *buf = (char*)VL_TempAlloc(bufSize, .Alignment = 1);
 
-    Assert(buf != NULL && "Buy more RAM lol!!");
+    VL_Assert(buf != NULL && "Buy more RAM lol!!");
     bool result = true;
 
     src_fd = open(src, O_RDONLY);
@@ -773,7 +131,7 @@ VLIBPROC bool VL_CopyFile(const char *src, const char *dst)
     }
 
 defer:
-    temp_rewind(tempMark);
+    VL_TempRewind(tempMark);
     close(src_fd);
     close(dst_fd);
     return result;
@@ -786,7 +144,7 @@ VLIBPROC bool VL_CopyDirectoryRecursively_Impl(const char *src, const char *dst,
     vl_file_paths children = {0};
     string_builder srcSb = {0};
     string_builder dstSb = {0};
-    size_t tempCheckpoint = temp_save();
+    size_t tempCheckpoint = VL_TempSave();
 
     file_type type = VL_GetFileType(src);
     if(type < 0) return false;
@@ -838,11 +196,11 @@ VLIBPROC bool VL_CopyDirectoryRecursively_Impl(const char *src, const char *dst,
             VL_ReturnDefer(false);
         } break;
 
-        default: Assert(!"Unreachable");
+        default: VL_Assert(!"Unreachable");
     }
 
 defer:
-    temp_rewind(tempCheckpoint);
+    VL_TempRewind(tempCheckpoint);
     DaFree(srcSb);
     DaFree(dstSb);
     DaFree(children);
@@ -851,7 +209,7 @@ defer:
 
 VLIBPROC bool VL_CopyDirectoryRecursively_Opt(struct VL_CopyDirectoryRecursively_opts opt)
 {
-    AssertMsg(opt.src != 0, "Invalid parameter: src directory is null");
+    VL_AssertMsg(opt.src != 0, "Invalid parameter: src directory is null");
     if(opt.dst == 0) opt.dst = ".";
     if(opt.ext == 0) opt.ext = "";
 
@@ -897,7 +255,7 @@ VLIBPROC bool VL_ReadDirectoryFilesRecursively(const char *parent, vl_file_paths
 
         case VL_FILE_REGULAR:
         case VL_FILE_SYMLINK: {
-            DaAppend(children, temp_strdup(parent));
+            DaAppend(children, VL_Temp_strdup(parent));
         } break;
 
         case VL_FILE_OTHER: {
@@ -910,7 +268,7 @@ VLIBPROC bool VL_ReadDirectoryFilesRecursively(const char *parent, vl_file_paths
             VL_ReturnDefer(false);
         } break;
 
-        default: Assert(!"unreachable");
+        default: VL_Assert(!"unreachable");
     }
 
 defer:
@@ -927,27 +285,28 @@ VLIBPROC bool VL_ReadEntireDir(const char *parent, vl_file_paths *children)
 
     dir = opendir(parent);
     if (dir == NULL) {
-        #ifdef _WIN32
+#ifdef _WIN32
         VL_Log(VL_ERROR, "Could not open directory %s: %s", parent, Win32_ErrorMessage(GetLastError()));
-        #else
+#else
         VL_Log(VL_ERROR, "Could not open directory %s: %s", parent, strerror(errno));
-        #endif // _WIN32
+#endif // _WIN32
         VL_ReturnDefer(false);
     }
 
     errno = 0;
     ent = readdir(dir);
     while (ent != NULL) {
-        DaAppend(children, temp_strdup(ent->d_name));
+        const char *path = VL_Temp_strdup(ent->d_name);
+        DaAppend(children, path);
         ent = readdir(dir);
     }
 
     if (errno != 0) {
-        #ifdef _WIN32
+#ifdef _WIN32
         VL_Log(VL_ERROR, "Could not read directory %s: %s", parent, Win32_ErrorMessage(GetLastError()));
-        #else
+#else
         VL_Log(VL_ERROR, "Could not read directory %s: %s", parent, strerror(errno));
-        #endif // _WIN32
+#endif // _WIN32
         VL_ReturnDefer(false);
     }
 
@@ -956,60 +315,57 @@ defer:
     return result;
 }
 
-VLIBPROC bool VL_DeleteFile(const char *path)
-{
-    VL_Log(VL_ECHO, "deleting %s", path);
-#ifdef _WIN32
-    if(!DeleteFileA(path)) {
-        VL_Log(VL_ERROR, "Could not delete file %s: %s", path, Win32_ErrorMessage(GetLastError()));
-        return false;
-    }
-    return true;
-#else
-    if(remove(path) < 0) {
-        VL_Log(VL_ERROR, "Could not delete file %s: %s", path, strerror(errno));
-        return false;
-    }
-    return true;
-#endif // _WIN32
-}
-
 VLIBPROC bool SbReadEntireFile(const char *path, string_builder *sb)
 {
-    bool result = true;
+    memory_arena inline_arena;
+    inline_arena.size = sb->capacity;
+    inline_arena.base = (uint8_t*)sb->items;
+    inline_arena.used = sb->count;
 
-    FILE *f = fopen(path, "rb");
-    size_t new_count = 0;
-    long long m = 0;
-    if(f == NULL)                 VL_ReturnDefer(false);
-    if(fseek(f, 0, SEEK_END) < 0) VL_ReturnDefer(false);
-#ifndef _WIN32
-    m = ftell(f);
-#else
-    m = _ftelli64(f);
-#endif
-    if(m < 0)                     VL_ReturnDefer(false);
-    if(fseek(f, 0, SEEK_SET) < 0) VL_ReturnDefer(false);
+    char *dummyRes;
+    size_t resSize;
+    vl_platform_error err =
+        ReadEntireFile(&inline_arena, path, &dummyRes, &resSize);
 
-    new_count = sb->count + m;
-    if(new_count > sb->capacity) {
-        sb->items = VL_DECLTYPE_CAST(sb->items)VL_REALLOC(sb->items, new_count);
-        Assert(sb->items != NULL && "Buy more RAM lool!!");
-        sb->capacity = new_count;
+    switch(err) {
+        case VL_ERROR_NO_ERROR: {
+            sb->count += resSize;
+            return true;
+        } break;
+
+        case VL_ERROR_FILE_ACCESS_DENIED: {
+            VL_Log(VL_ERROR, "Could not read file '%s': Access denied", path);
+            return false;
+        } break;
+        
+        case VL_ERROR_FILE_NOT_FOUND: {
+            VL_Log(VL_ERROR, "Could not read file '%s': Not found", path);
+            return false;
+        } break;
+        
+        case VL_ERROR_FILE_TOO_BIG: {
+            VL_Log(VL_ERROR, "Could not read file '%s': Too big", path);
+            return false;
+        } break;
+        
+        case VL_ERROR_NO_MEM: {
+            size_t newSize = sb->count + resSize;
+            DaReserve(sb, newSize);
+
+            inline_arena.base = (uint8_t*)sb->items;
+            inline_arena.size = sb->capacity;
+            err = ReadEntireFile(&inline_arena, path, &dummyRes, &resSize);
+            if(err == VL_ERROR_NO_ERROR) {
+                sb->count += resSize;
+            }
+            return err == VL_ERROR_NO_ERROR;
+        } break;
+
+        default: {
+            VL_Log(VL_ERROR, "Could not read file '%s': Unknown", path);
+            return false;
+        } break;
     }
-
-    fread(sb->items + sb->count, m, 1, f);
-    if(ferror(f)) {
-        VL_Log(VL_ERROR, "Could not read file %s", path);
-        fclose(f);
-        return false;
-    }
-    sb->count = new_count;
-
-defer:
-    if(!result) VL_Log(VL_ERROR, "Could not read file %s: %s", path, strerror(errno));
-    if(f) fclose(f);
-    return result;
 }
 
 VLIBPROC int SbAppendf(string_builder *sb, const char *fmt, ...)
@@ -1046,6 +402,7 @@ VLIBPROC bool SbPadAlign(string_builder *sb, size_t size)
 
 VLIBPROC bool VL_ProcWait(vl_proc proc)
 {
+    // TODO: Move this function to platform layer ?
     if(proc == VL_INVALID_PROC) return false;
 
 #ifdef _WIN32
@@ -1262,7 +619,7 @@ defer:
     if(optFdout) VL_FileClose(*optFdout);
     if(optFderr) VL_FileClose(*optFderr);
     opt.cmd->count = 0;
-#if OS_WINDOWS
+#if defined(_WIN32)
     opt.cmd->msvc_linkflags = 0;
 #endif
     return result;
@@ -1289,8 +646,8 @@ VLIBPROC char *temp_sprintf(const char *fmt, ...)
     int n = vsnprintf(NULL, 0, fmt, args);
     va_end(args);
 
-    Assert(n >= 0);
-    char *result = (char*)ArenaPushSize(&ArenaTemp, (size_t)(n + 1), .Alignment = 1);
+    VL_Assert(n >= 0);
+    char *result = (char*)ArenaPushSize(&arenaTemp, (size_t)(n + 1), .Alignment = 1);
     va_start(args, fmt);
     vsnprintf(result, n + 1, fmt, args);
     va_end(args);
@@ -1313,6 +670,7 @@ VLIBPROC const char *VL_PathName(const char *path)
 
 VLIBPROC bool VL_Rename(const char *old_path, const char *new_path)
 {
+    // TODO: Move this to platform layer ?
     VL_Log(VL_ECHO, "renaming %s -> %s", old_path, new_path);
 #ifdef _WIN32
     if(!MoveFileEx(old_path, new_path, MOVEFILE_REPLACE_EXISTING)) {
@@ -1328,24 +686,10 @@ VLIBPROC bool VL_Rename(const char *old_path, const char *new_path)
     return true;
 }
 
-VLIBPROC bool VL_GetLastWriteTime(const char *file, u64 *writeTime)
-{
-    bool result = true;
-    if(!GetLastWriteTime(file, writeTime)) {
-#ifdef _WIN32
-        VL_Log(VL_ERROR, "Could not get filetime of '%s': %s", file, Win32_ErrorMessage(GetLastError()));
-#else
-        VL_Log(VL_ERROR, "Could not get filetime of '%s': %s", file, strerror(errno));
-#endif
-        result = false;
-    }
-    return result;
-}
-
 VLIBPROC int VL_NeedsRebuild_Impl(const char *output_path, const char **input_paths, size_t input_paths_count)
 {
     u64 outputFileTime;
-    if(!GetLastWriteTime(output_path, &outputFileTime)) return 1;
+    if(!VL_GetLastWriteTime(output_path, &outputFileTime)) return 1;
 
     for(size_t i = 0; i < input_paths_count; ++i) {
         const char *input_path = input_paths[i];
@@ -1362,9 +706,9 @@ VLIBPROC int VL_NeedsRebuild_Impl(const char *output_path, const char **input_pa
 VLIBPROC char *VL_GetFilePathFromCompileCtx(vl_compile_ctx *ctx)
 {
     char *output = temp_sprintf("%s/%s", ctx->outputDir, ctx->output);
-    AssertMsg(output || (ctx->type == Compile_Object),
+    VL_AssertMsg(output || (ctx->type == Compile_Object),
         "Output path must be specified unless compiling for object file output");
-#if OS_WINDOWS
+#if defined(_WIN32)
     if(ctx->type == Compile_Executable) {
         output = temp_sprintf("%s.exe", output);
     }
@@ -1408,13 +752,13 @@ VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx)
     return -1;
 #endif
 
-    size_t iniMark = temp_save();
+    size_t iniMark = VL_TempSave();
 
     const char *output = VL_GetFilePathFromCompileCtx(ctx);
 
     int needsRebuildSimple = VL_NeedsRebuild_Impl(output, ctx->sourceFiles.items, ctx->sourceFiles.count);
     if(needsRebuildSimple != 0) {
-        temp_rewind(iniMark);
+        VL_TempRewind(iniMark);
         return needsRebuildSimple;
     }
 
@@ -1432,14 +776,14 @@ VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx)
     vl_fd write;
     if(!VL_Pipe(&read, &write)) {
         VL_Log(VL_ERROR, "Could not create pipe for VL_Needs_C_Rebuild");
-        temp_rewind(iniMark);
+        VL_TempRewind(iniMark);
         return -1;
     }
 
     vl_proc proc = VL_CmdStartProcess(*cmd, 0, &write, 0, false);
     VL_FileClose(write);
 
-    char *abuf = (char*)ArenaTemp.base + ArenaTemp.used;
+    char *abuf = (char*)arenaTemp.base + arenaTemp.used;
 
     char buf[2048];
     for(;;) {
@@ -1448,24 +792,24 @@ VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx)
             break;
         }
 
-        if(ArenaTemp.used + (size_t)bytesRead >= ArenaTemp.size) {
+        if(arenaTemp.used + (size_t)bytesRead >= arenaTemp.size) {
             VL_Log(VL_ERROR, "No memory left in VL_Needs_C_Rebuild");
             VL_ReturnDefer(-1);
         }
-        mem_copy_non_overlapping(ArenaTemp.base + ArenaTemp.used, buf, bytesRead);
-        ArenaTemp.used += bytesRead;
+        mem_copy_non_overlapping(arenaTemp.base + arenaTemp.used, buf, bytesRead);
+        arenaTemp.used += bytesRead;
     }
 
-    callMemSize = ArenaTemp.used - iniMark;
+    callMemSize = arenaTemp.used - iniMark;
 
-#if COMPILER_GCC || COMPILER_CLANG
+#if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__)
     // NOTE: Full format:
     // file1.o: file1.c <include list>
     // file2.o: file2.c <include list>
     // etc.
     data = ViewTrimRight(ViewFromParts(abuf, callMemSize));
 
-    includes = (view*)(ArenaTemp.base + ArenaTemp.used + ArenaGetAlignmentOffset(&ArenaTemp, sizeof(view)));
+    includes = (view*)(arenaTemp.base + arenaTemp.used + ArenaGetAlignmentOffset(&arenaTemp, sizeof(view)));
 
     line = ViewChopByLine(&data);
     for(; data.count > 0 || line.count > 0; line = ViewChopByLine(&data)) {
@@ -1484,34 +828,34 @@ VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx)
                 continue;
             }
 
-            if(ArenaTemp.used + sizeof(view) >= ArenaTemp.size) {
+            if(arenaTemp.used + sizeof(view) >= arenaTemp.size) {
                 VL_Log(VL_ERROR, "No memory left in VL_Needs_C_Rebuild");
                 VL_ReturnDefer(-1);
             }
             mem_copy_non_overlapping(includes + countIncludes, &inc, sizeof(view));
-            ArenaTemp.used += sizeof(view);
+            arenaTemp.used += sizeof(view);
 
             countIncludes++;
         }
     }
 
-#elif COMPILER_CL
+#elif defined(_MSC_VER)
     data = ViewFromParts(abuf, callMemSize);
     //printf(VIEW_FMT, VIEW_ARG(data));
 
-    includes = (view*)(ArenaTemp.base + ArenaTemp.used + ArenaGetAlignmentOffset(&ArenaTemp, sizeof(view)));
+    includes = (view*)(arenaTemp.base + arenaTemp.used + ArenaGetAlignmentOffset(&arenaTemp, sizeof(view)));
 
     line = ViewChopByLine(&data);
     for(; data.count > 0 || line.count > 0; line = ViewChopByLine(&data)) {
         if(ViewChopStartsWith(&line, VIEW("Note: including file: "))) {
-            if(ArenaTemp.used + sizeof(view) >= ArenaTemp.size) {
+            if(arenaTemp.used + sizeof(view) >= arenaTemp.size) {
                 VL_Log(VL_ERROR, "No memory left in VL_Needs_C_Rebuild");
                 VL_ReturnDefer(-1);
             }
             // Remove spaces from the left showing include depth
             line = ViewTrimLeft(line);
             mem_copy_non_overlapping(includes + countIncludes, &line, sizeof(view));
-            ArenaTemp.used += sizeof(view);
+            arenaTemp.used += sizeof(view);
 
             countIncludes++;
         } else {
@@ -1521,7 +865,7 @@ VLIBPROC int VL_Needs_C_Rebuild(vl_cmd *cmd, vl_compile_ctx *ctx)
 #endif
 
     uint64_t outputFileTime;
-    if(!GetLastWriteTime(output, &outputFileTime)) return 1;
+    if(!VL_GetLastWriteTime(output, &outputFileTime)) return 1;
 
     char path[VL_PATH_MAX+1];
     for(size_t i = 0; i < countIncludes; i++) {
@@ -1550,7 +894,7 @@ defer:
 
     VL_FileClose(read);
 
-    temp_rewind(iniMark);
+    VL_TempRewind(iniMark);
 
     return result;
 }
@@ -1564,7 +908,7 @@ VLIBPROC const char *VL_temp_GetCurrentDir(void)
         return NULL;
     }
 
-    char *buffer = (char*) temp_alloc(nBufferLength, .Alignment = 1);
+    char *buffer = (char*) VL_TempAlloc(nBufferLength, .Alignment = 1);
     if (GetCurrentDirectory(nBufferLength, buffer) == 0) {
         VL_Log(VL_ERROR, "could not get current directory: %s", Win32_ErrorMessage(GetLastError()));
         return NULL;
@@ -1572,7 +916,7 @@ VLIBPROC const char *VL_temp_GetCurrentDir(void)
 
     return buffer;
 #else
-    char *buffer = (char*) temp_alloc(PATH_MAX, .Alignment = 1);
+    char *buffer = (char*) VL_TempAlloc(PATH_MAX, .Alignment = 1);
     if (getcwd(buffer, PATH_MAX) == NULL) {
         VL_Log(VL_ERROR, "could not get current directory: %s", strerror(errno));
         return NULL;
@@ -1582,68 +926,25 @@ VLIBPROC const char *VL_temp_GetCurrentDir(void)
 #endif // _WIN32
 }
 
-struct vl__pushd_buf_type VL__pushDirectoryBuffer;
-
-VLIBPROC bool VL_Pushd(const char *path)
-{
-    static bool initialized = false;
-    if(!initialized) {
-        initialized = true;
-        VL__pushDirectoryBuffer.items[0] = temp_strdup(VL_temp_GetCurrentDir());
-        VL__pushDirectoryBuffer.count = 1;
-    }
-
-    AssertMsgAlways((VL__pushDirectoryBuffer.count+1) < VL_PUSHD_BUF_MAX, "Increase the size of the pushd buffer (VL_PUSHD_BUF_MAX)");
-    bool ok = VL_SetCurrentDir(path);
-    if(ok) {
-        VL__pushDirectoryBuffer.items[VL__pushDirectoryBuffer.count] =
-            temp_sprintf("%s/%s", VL__pushDirectoryBuffer.items[VL__pushDirectoryBuffer.count - 1], path);
-        VL__pushDirectoryBuffer.count++;
-    } else {
-#if defined(_WIN32)
-        VL_Log(VL_ERROR, "could not set current directory to %s: %s", path, Win32_ErrorMessage(GetLastError()));
-#else
-        VL_Log(VL_ERROR, "could not set current directory to %s: %s", path, strerror(errno));
-#endif
-    }
-    return ok;
-}
-
-VLIBPROC bool VL_Popd(void)
-{
-    AssertMsg(VL__pushDirectoryBuffer.count > 1, "Need to do pushd before popd");
-    const char *path = VL__pushDirectoryBuffer.items[VL__pushDirectoryBuffer.count - 2];
-    bool ok = VL_SetCurrentDir(path);
-    if(ok) VL__pushDirectoryBuffer.count--;
-    else {
-#if defined(_WIN32)
-        VL_Log(VL_ERROR, "could not set current directory to %s: %s", path, Win32_ErrorMessage(GetLastError()));
-#else
-        VL_Log(VL_ERROR, "could not set current directory to %s: %s", path, strerror(errno));
-#endif
-    }
-    return ok;
-}
-
 VLIBPROC char *VL_temp_DirName(const char *path)
 {
 #ifndef _WIN32
     // Stolen from the musl's implementation of dirname.
     // We are implementing our own one because libc vendors cannot agree on whether dirname(3)
     // modifies the path or not.
-    if(!path || !*path) return temp_strndup(".", 1);
+    if(!path || !*path) return VL_Temp_strndup(".", 1);
     size_t i = strlen(path) - 1;
-    for(; path[i] == '/'; i--) if(!i) return temp_strndup("/", 1);
-    for(; path[i] != '/'; i--) if(!i) return temp_strndup(".", 1);
-    for(; path[i] == '/'; i--) if(!i) return temp_strndup("/", 1);
-    return temp_strndup(path, i + 1);
+    for(; path[i] == '/'; i--) if(!i) return VL_Temp_strndup("/", 1);
+    for(; path[i] != '/'; i--) if(!i) return VL_Temp_strndup(".", 1);
+    for(; path[i] == '/'; i--) if(!i) return VL_Temp_strndup("/", 1);
+    return VL_Temp_strndup(path, i + 1);
 #else
     if(!path) path = ""; // Treating NULL as empty.
-    char *drive = (char*)temp_alloc(_MAX_DRIVE, .Alignment = 1);
-    char *dir   = (char*)temp_alloc(_MAX_DIR, .Alignment = 1);
+    char *drive = (char*)VL_TempAlloc(_MAX_DRIVE, .Alignment = 1);
+    char *dir   = (char*)VL_TempAlloc(_MAX_DIR, .Alignment = 1);
     // https://learn.microsoft.com/en-us/previous-versions/visualstudio/visual-studio-2010/8e46eyt7(v=vs.100)
     errno_t ret = _splitpath_s(path, drive, _MAX_DRIVE, dir, _MAX_DIR, NULL, 0, NULL, 0);
-    Assert(ret == 0);
+    VL_Assert(ret == 0);
     return temp_sprintf("%s%s", drive, dir);
 #endif // _WIN32
 }
@@ -1654,19 +955,19 @@ VLIBPROC char *VL_temp_FileName(const char *path)
     // Stolen from the musl's implementation of dirname.
     // We are implementing our own one because libc vendors cannot agree on whether basename(3)
     // modifies the path or not.
-    if(!path || !*path) return temp_strndup(".", 1);
+    if(!path || !*path) return VL_Temp_strndup(".", 1);
     size_t i = strlen(path)-1;
-    char *s = temp_strndup(path, i);
+    char *s = VL_Temp_strndup(path, i);
     for(; i&&s[i]=='/'; i--) s[i] = 0;
     for(; i&&s[i-1]!='/'; i--);
     return s+i;
 #else
     if(!path) path = ""; // Treating NULL as empty.
-    char *fname = (char*)temp_alloc(_MAX_FNAME, .Alignment = 1);
-    char *ext = (char*)temp_alloc(_MAX_EXT, .Alignment = 1);
+    char *fname = (char*)VL_TempAlloc(_MAX_FNAME, .Alignment = 1);
+    char *ext = (char*)VL_TempAlloc(_MAX_EXT, .Alignment = 1);
     // https://learn.microsoft.com/en-us/previous-versions/visualstudio/visual-studio-2010/8e46eyt7(v=vs.100)
     errno_t ret = _splitpath_s(path, NULL, 0, NULL, 0, fname, _MAX_FNAME, ext, _MAX_EXT);
-    Assert(ret == 0);
+    VL_Assert(ret == 0);
     return temp_sprintf("%s%s", fname, ext);
 #endif // _WIN32
 }
@@ -1677,10 +978,10 @@ VLIBPROC char *VL_temp_FileExt(const char *path)
     return strrchr(VL_temp_FileName(path), '.');
 #else
     if(!path) path = ""; // Treating NULL as empty.
-    char *ext = (char*)temp_alloc(_MAX_EXT, .Alignment = 1);
+    char *ext = (char*)VL_TempAlloc(_MAX_EXT, .Alignment = 1);
     // https://learn.microsoft.com/en-us/previous-versions/visualstudio/visual-studio-2010/8e46eyt7(v=vs.100)
     errno_t ret = _splitpath_s(path, NULL, 0, NULL, 0, NULL, 0, ext, _MAX_EXT);
-    Assert(ret == 0);
+    VL_Assert(ret == 0);
     return ext;
 #endif // _WIN32
 }
@@ -1690,24 +991,24 @@ VLIBPROC char *VL_temp_RunningExecutablePath(void)
 #if defined(__linux__)
     char buf[4096];
     int length = readlink("/proc/self/exe", buf, ArrayLen(buf));
-    if(length < 0) return temp_strndup("", 0);
-    return temp_strndup(buf, length);
+    if(length < 0) return VL_Temp_strndup("", 0);
+    return VL_Temp_strndup(buf, length);
 #elif defined(_WIN32)
     char buf[MAX_PATH];
     int length = GetModuleFileNameA(NULL, buf, MAX_PATH);
-    return temp_strndup(buf, length);
+    return VL_Temp_strndup(buf, length);
 #elif defined(__APPLE__)
     char buf[4096];
     uint32_t size = ArrayLen(buf);
-    if(_NSGetExecutablePath(buf, &size) != 0) return temp_strndup("", 0);
+    if(_NSGetExecutablePath(buf, &size) != 0) return VL_Temp_strndup("", 0);
     int length = strlen(buf);
-    return temp_strndup(buf, length);
+    return VL_Temp_strndup(buf, length);
 #elif defined(__FreeBSD__)
     char buf[4096];
     int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
     size_t length = sizeof(buf);
-    if(sysctl(mib, 4, buf, &length, NULL, 0) < 0) return temp_strndup("", 0);
-    return temp_strndup(buf, length);
+    if(sysctl(mib, 4, buf, &length, NULL, 0) < 0) return VL_Temp_strndup("", 0);
+    return VL_Temp_strndup(buf, length);
 #elif defined(__HAIKU__)
     int cookie = 0;
     image_info info;
@@ -1717,7 +1018,7 @@ VLIBPROC char *VL_temp_RunningExecutablePath(void)
     return temp_strdup(info.name);
 #else
     fprintf(stderr, LOC_STR": TODO: %s is not implemented for this platform\n", __FUNCTION__);
-    return temp_strndup("", 0);
+    return VL_Temp_strndup("", 0);
 #endif
 }
 
@@ -1769,7 +1070,7 @@ VLIBPROC void VL_ccWarningsAsErrors_Opt(struct compiler_info_opts opt)
 
 VLIBPROC void VL_ccOutput_Opt(struct compiler_info_opts opt, const char *output)
 {
-    Assert(output);
+    VL_Assert(output);
     switch(opt.cc) {
         case CCompiler_GCC:
         case CCompiler_TCC:
@@ -1798,7 +1099,7 @@ VLIBPROC void VL_ccDebug_Opt(struct compiler_info_opts opt)
 
 VLIBPROC void VL_ccLib_Opt(struct compiler_info_opts opt, const char *lib)
 {
-#if OS_WINDOWS
+#if defined(_WIN32)
     if(opt.cc == CCompiler_MSVC && !opt.cmd->msvc_linkflags) {
         CmdAppend(opt.cmd, "/link");
         opt.cmd->msvc_linkflags = true;
@@ -1824,7 +1125,7 @@ VLIBPROC void VL_ccIncludepath_Opt(struct compiler_info_opts opt, const char *in
 
 VLIBPROC void VL_ccLibpath_Opt(struct compiler_info_opts opt, const char *libpath)
 {
-#if OS_WINDOWS
+#if defined(_WIN32)
     if(opt.cc == CCompiler_MSVC && !opt.cmd->msvc_linkflags) {
         CmdAppend(opt.cmd, "/link");
         opt.cmd->msvc_linkflags = true;
@@ -1915,7 +1216,7 @@ VLIBPROC bool VL_CCompile_Opt(vl_compile_ctx *ctx, vl_cmd_opts opt)
         VL_ccLib_Opt(info, ctx->libs.items[i]);
     }
 
-#if OS_WINDOWS
+#if defined(_WIN32)
     if((ctx->cc == CCompiler_MSVC) && !opt.cmd->msvc_linkflags) {
         CmdAppend(opt.cmd, "/link");
         opt.cmd->msvc_linkflags = true;
@@ -1970,7 +1271,7 @@ bool Install_SDL3(vl_cmd *cmd, vl_install_info *info)
     const char *cmakeGenerator;
     const char *sdlLibName;
     const char *newDllPath;
-#if OS_WINDOWS
+#if defined(_WIN32)
     const char *sdlDllName = "SDL3.dll";
     const char *sdlLibNewPath;
 #else
@@ -2008,8 +1309,8 @@ bool Install_SDL3(vl_cmd *cmd, vl_install_info *info)
         return false;
     }
 
-    uint64_t tempMark = temp_save();
-#if OS_WINDOWS
+    uint64_t tempMark = VL_TempSave();
+#if defined(_WIN32)
     bool skipped = VL_FileExists("dynamic_libs/SDL3.dll");
 #else
     bool skipped = VL_FileExists("dynamic_libs/libSDL3.so");
@@ -2066,7 +1367,7 @@ bool Install_SDL3(vl_cmd *cmd, vl_install_info *info)
     cmakeOutDir = temp_sprintf("%s/%s", directoryOut, modeStr);
     newDllPath = temp_sprintf("../dynamic_libs/%s", sdlDllName);
     if(!VL_FileExists(newDllPath)) {
-#if OS_WINDOWS
+#if defined(_WIN32)
         if(info->cc == CCompiler_MSVC) {
             
             if(!VL_CopyDirectoryRecursively(cmakeOutDir, "../dynamic_libs", VL_DLL_EXTENSION)) {
@@ -2113,7 +1414,7 @@ bool Install_SDL3(vl_cmd *cmd, vl_install_info *info)
 #endif
     }
 
-#if OS_WINDOWS
+#if defined(_WIN32)
     sdlLibNewPath = temp_sprintf("../lib/%s", sdlLibName);
     if(!VL_FileExists(sdlLibNewPath)) {
         MkdirIfNotExist("../lib");
@@ -2137,7 +1438,7 @@ get_info:
     info->extraCompilerFlags.items = 0;
     info->extraCompilerFlags.count = 0;
     info->extraCompilerFlags.capacity = 0;
-#if OS_WINDOWS
+#if defined(_WIN32)
     // NOTE: SDL3.lib or libSDL3.dll.a
     DaAppend(&info->libs, (info->cc == CCompiler_MSVC) ? "SDL3" : "SDL3.dll");
 #else
@@ -2147,12 +1448,12 @@ get_info:
     if(skipped) return true;
 
 defer:
-    temp_rewind(tempMark);
+    VL_TempRewind(tempMark);
     VL_SetCurrentDir("..");
     return result;
 }
 
-#if OS_WINDOWS
+#if defined(_WIN32)
 static void Win32_CmdQuote(vl_cmd cmd, string_builder *quoted)
 {
     for(size_t i = 0; i < cmd.count; ++i) {
@@ -2200,7 +1501,7 @@ VLIBPROC vl_proc VL_CmdStartProcess(vl_cmd cmd, vl_fd *fdin, vl_fd *fdout, vl_fd
         VL_Log(VL_ERROR, "Could not run empty command");
         return VL_INVALID_PROC;
     }
-#if OS_WINDOWS
+#if defined(_WIN32)
     cmd.msvc_linkflags = false;
 #endif
 
@@ -2213,7 +1514,7 @@ VLIBPROC vl_proc VL_CmdStartProcess(vl_cmd cmd, vl_fd *fdin, vl_fd *fdout, vl_fd
         memset(&sb, 0, sizeof(sb));
     }
 
-#if OS_WINDOWS
+#if defined(_WIN32)
     // https://docs.microsoft.com/en-us/windows/win32/procthread/creating-a-child-process-with-redirected-input-and-output
 
     STARTUPINFO siStartInfo;
@@ -2282,7 +1583,7 @@ VLIBPROC vl_proc VL_CmdStartProcess(vl_cmd cmd, vl_fd *fdin, vl_fd *fdout, vl_fd
             VL_Log(VL_ERROR, "Could not exec child process for %s: %s", cmd.items[0], strerror(errno));
             exit(1);
         }
-        Assert(!"unreachable");
+        VL_Assert(!"unreachable");
     }
 
     return cpid;
@@ -2291,7 +1592,7 @@ VLIBPROC vl_proc VL_CmdStartProcess(vl_cmd cmd, vl_fd *fdin, vl_fd *fdout, vl_fd
 
 VLIBPROC void VL__GoRebuildUrself(int argc, char **argv, const char **src_paths, size_t path_count)
 {
-    Assert(argc > 0);
+    VL_Assert(argc > 0);
     // We don't want to recompile if a debugger is present, this would cause
     // the debugger to get confused since it doesn't know that
     // the new process is the one that it needs to debug
@@ -2344,12 +1645,12 @@ struct DIR
 
 VLIBPROC DIR *opendir(const char *dirpath)
 {
-    Assert(dirpath);
+    VL_Assert(dirpath);
 
     char buffer[MAX_PATH];
     snprintf(buffer, MAX_PATH, "%s\\*", dirpath);
 
-    DIR *dir = (DIR*)VL_REALLOC(NULL, sizeof(DIR));
+    DIR *dir = (DIR*)VL_realloc(NULL, sizeof(DIR));
     memset(dir, 0, sizeof(DIR));
 
     dir->hFind = FindFirstFile(buffer, &dir->data);
@@ -2364,7 +1665,7 @@ VLIBPROC DIR *opendir(const char *dirpath)
 
 fail:
     if(dir) {
-        VL_FREE(dir);
+        VL_free(dir);
     }
 
     return NULL;
@@ -2372,10 +1673,10 @@ fail:
 
 VLIBPROC struct dirent *readdir(DIR *dirp)
 {
-    Assert(dirp);
+    VL_Assert(dirp);
 
     if(dirp->dirent == NULL) {
-        dirp->dirent = (struct dirent*)VL_REALLOC(NULL, sizeof(struct dirent));
+        dirp->dirent = (struct dirent*)VL_realloc(NULL, sizeof(struct dirent));
         memset(dirp->dirent, 0, sizeof(struct dirent));
     } else {
         if(!FindNextFile(dirp->hFind, &dirp->data)) {
@@ -2401,7 +1702,7 @@ VLIBPROC struct dirent *readdir(DIR *dirp)
 
 VLIBPROC int closedir(DIR *dirp)
 {
-    Assert(dirp);
+    VL_Assert(dirp);
 
     if(!FindClose(dirp->hFind)) {
         // TODO: closedir should set errno accordingly on FindClose fail
@@ -2411,14 +1712,11 @@ VLIBPROC int closedir(DIR *dirp)
     }
 
     if (dirp->dirent) {
-        VL_FREE(dirp->dirent);
+        VL_free(dirp->dirent);
     }
-    VL_FREE(dirp);
+    VL_free(dirp);
 
     return 0;
 }
 #endif // _WIN32
 // minirent.h SOURCE END ////////////////////////////////////////
-
-#endif // VL_BUILD_IMPLEMENTATION
-#endif // VL_BUILD_H
