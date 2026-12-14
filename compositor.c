@@ -44,6 +44,7 @@ bool DoHeader(string_builder *sb)
         "src/vl_exparray.h",
         "src/vl_platform/vl_platform.h",
         "src/vl_build/vl_build.h",
+        "src/vl_serialize/vl_serialize.h",
 
         "src/vl_misc.h",
     };
@@ -99,6 +100,7 @@ bool DoSource(string_builder *sb)
         "src/vl_string_view.c",
         "src/vl_exparray.c",
         "src/vl_build/vl_build.c",
+        "src/vl_serialize/vl_serialize.c",
     };
     const char *f;
 
