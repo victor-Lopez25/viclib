@@ -37,7 +37,7 @@ Serialization library to serialize data into textual formats.
 
 To download the header only lib:
 ```console
-wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/viclib.h
+wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/lib/viclib.h
 ```
 
 Or use the compositor yourself:
