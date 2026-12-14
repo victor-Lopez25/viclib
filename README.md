@@ -4,7 +4,7 @@ Header-only library which does some basic stuff you might want in a lot of progr
 
 Can be compiled as c++ too!
 
-### viclib.h includes:
+### viclib core includes:
  - Assertions
  - Arena implementation
  - Some intrinsics
@@ -12,9 +12,8 @@ Can be compiled as c++ too!
  - Simple memory functions (mem_copy, mem_zero, mem_compare)
  - Exponential array (xar). See https://azmr.uk/bsc25
  - Some file operations (filetime, read/write entirefile, getfiletype)
- - Sort() which performs an introsort
 
-### vl_build.h includes:
+### vl_build includes:
  - viclib.h since it depends on it
  - string builder implementation (string_builder)
  - list implementation (Da*)
@@ -26,7 +25,7 @@ Can be compiled as c++ too!
  - a function to build SDL3 (Install_SDL3)
  - NOB_GO_REBUILD_URSELF technology (tm)
 
-### vl_serialize.h:
+### vl_serialize:
 Serialization library to serialize data into textual formats.
 > Supported serialization formats
  - JSON
@@ -36,20 +35,9 @@ Serialization library to serialize data into textual formats.
 > Supported deserialization formats
  - JSON
 
-To download the header only libs:
+To download the header only lib:
 ```console
 wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/viclib.h
-```
-vl_build.h depends on viclib.h
-```console
-wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/viclib.h
-wget -O vl_build.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/vl_build.h
-```
-vl_serialize.h depends on viclib.h and vl_build.h
-```console
-wget -O viclib.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/viclib.h
-wget -O vl_build.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/vl_build.h
-wget -O vl_serialize.h https://github.com/victor-Lopez25/viclib/raw/refs/heads/main/vl_serialize.h
 ```
 
 ### WARNING: preferably use latest release and not a commit to main, since it could be broken
@@ -69,9 +57,10 @@ int main()
     char *file = "somefile.txt";
     size_t filesize;
     // since VICLIB_NO_PLATFORM was not defined before including viclib.h, this will call the specific OS version of ReadEntireFile
-    char *data = ReadEntireFile(&ArenaTemp, file, &filesize);
-    if(!data) {
-        fprintf(stderr, "Could not read file '%s': %s\n", file, VL_GetError());
+    char *data;
+    vl_platform_error err = ReadEntireFile(&arenaTemp, file, &data, &filesize);
+    if(err != VL_ERROR_NO_ERROR) {
+        fprintf(stderr, "Could not read file '%s': %d\n", file, err);
         return 1;
     }
     view v = ViewFromParts(data, filesize);
@@ -80,11 +69,11 @@ int main()
 }
 ```
 
-### vl_build.h:
+### vl_build:
 ```c
-// vl_build.h includes viclib.h, define VICLIB_PATH if it's not "viclib.h"
-#define VL_BUILD_IMPLEMENTATION
-#include "vl_build.h"
+// vl_build is included in viclib.h when the compositor has been ran with it
+#define VICLIB_IMPLEMENTATION
+#include "viclib.h"
 
 int main(int argc, char **argv)
 {
@@ -105,7 +94,7 @@ int main(int argc, char **argv)
 }
 ```
 
-### vl_serialize.h:
+### vl_serialize:
 You may use `VL_SerializeOp*` for both serialization and deserialization, it gets chosen depending on the context
 
 ```c
@@ -138,9 +127,10 @@ Floating point parsing for exponents is kind of bad right now, it will be made b
 /* deserialization example */
 
 size_t fsize;
-char *data = ReadEntireFile(&ArenaTemp, "my.json", &fsize);
-if(!data) {
-    fprintf(stderr, "Could not read file my.json: %s\n", VL_GetError());
+char *data;
+vl_platform_error err = ReadEntireFile(&arenaTemp, "my.json", &data, &fsize);
+if(err != VL_ERROR_NO_ERROR) {
+    fprintf(stderr, "Could not read file my.json: %d\n", err);
     return false;
 }
 
@@ -175,18 +165,13 @@ To have any of these take effect, you must define them _before_ including this f
    - VICLIB_NO_TEMP_ARENA: remove ArenaTemp
    - VICLIB_NO_FILE_IO: remove any file IO functions. Useful for when you already have some other library that does file IO (for example SDL -> SDL_LoadFile)
    - VICLIB_NO_PLATFORM: remove any platform-dependent code. This will remove a lot of stuff and is not allowed when using vl_build.h since it depends on it
-   - VICLIB_NO_SORT: remove Sort and all functions used by it
 Check ErrorNumber when errors occur.
 
 ### Many thanks to the inspirations for this library
  - Mr4th's 4ed_base_types.h - https://mr-4th.itch.io/4coder (find the file in 'custom' directory)
  - stb header-only libraries - https://github.com/nothings/stb
- - tsoding's string view implementation - https://github.com/tsoding/sv
+ - tsoding's string view - https://github.com/tsoding/sv
  - tsoding's nobuild - https://github.com/tsoding/nob.h
 
 ### Licences
-viclib.h is licenced under MIT, as shown in the file itself. You are free to change the name of the file if you modify it, just keep the license as "original viclib license by Victor Lopez:\n>mit license here<".
-
-[vl_build.h](https://github.com/victor-Lopez25/viclib) © 2025 by [Víctor López Cortés](https://github.com/victor-Lopez25) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-[vl_serialize.h](https://github.com/victor-Lopez25/viclib) © 2026 by [Víctor López Cortés](https://github.com/victor-Lopez25) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0)
+Licenses are in the individual files and in viclib.h, everything is licensed by [Víctor López Cortés](https://github.com/victor-Lopez25) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0)
