@@ -5,7 +5,7 @@
 file: vl_serialize.h
 date: 14 Dec. 2026
 author: Víctor López Cortés
-version: 1.3.1
+version: 1.3.2
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 dependencies: at least vl_build
 */
@@ -115,7 +115,7 @@ struct vl_serialize_context {
     } as;
 
     bool (*ObjectBegin)(vl_serialize_context *ctx);
-    bool (*AttributeNameView)(vl_serialize_context *ctx, view name);
+    bool (*AttributeNameView)(vl_serialize_context *ctx, view *name);
     bool (*ObjectEnd)(vl_serialize_context *ctx);
     bool (*ArrayBeginView)(vl_serialize_context *ctx, view name);
     bool (*ArrayEnd)(vl_serialize_context *ctx);
@@ -138,6 +138,9 @@ struct VL_ArrayBegin_opts {
 };
 
 #define VL_ObjectBegin(serialize_ctx) ((serialize_ctx)->ObjectBegin(serialize_ctx))
+/* When deserializing:
+   Returns the Attribute name in `v`. Checks if it's the same name as what was given if `v.count` is not 0
+*/
 #define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView(serialize_ctx), v)
 #define VL_ObjectEnd(serialize_ctx) ((serialize_ctx)->ObjectEnd(serialize_ctx))
 #define VL_ArrayBegin(serialize_ctx, ...) VL_ArrayBegin_Impl((struct VL_ArrayBegin_opts){.ctx = (serialize_ctx), __VA_ARGS__})
@@ -175,8 +178,12 @@ SERIALIZE_PROC void VL_SerializeClear(vl_serialize_context *ctx);
 SERIALIZE_PROC void VL_SerializeFree(vl_serialize_context *ctx);
 
 SERIALIZE_PROC bool VL_ArrayBegin_Impl(struct VL_ArrayBegin_opts opt);
-SERIALIZE_PROC bool VL_AttributeName(vl_serialize_context *ctx, const char *name);
 
+SERIALIZE_PROC bool VL_SerializeAttributeName(vl_serialize_context *ctx, const char *name);
+SERIALIZE_PROC bool VL_SerializeAttributeNameView(vl_serialize_context *ctx, view name);
+
+#define VL_ExpectAttributeName(ctx, name) VL_SerializeAttributeName(ctx, name)
+#define VL_ExpectAttributeNameView(ctx, name) VL_SerializeAttributeNameView(ctx, name)
 
 SERIALIZE_PROC void VL_SerializeBool(vl_serialize_context *ctx, bool b);
 SERIALIZE_PROC void VL_SerializeInt(vl_serialize_context *ctx, int64_t val);

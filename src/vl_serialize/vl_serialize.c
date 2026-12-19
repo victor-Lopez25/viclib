@@ -2,7 +2,7 @@
 file: vl_serialize.c
 date: 14 Dec. 2026
 author: Víctor López Cortés
-version: 1.3.1
+version: 1.3.2
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 dependencies: at least vl_build
 */
@@ -102,7 +102,7 @@ static bool VL_SerializeJSON_ObjectBegin(vl_serialize_context *ctx)
     return true;
 }
 
-static bool VL_SerializeJSON_AttributeNameView(vl_serialize_context *ctx, view name)
+static bool VL_SerializeJSON_AttributeNameView(vl_serialize_context *ctx, view *name)
 {
     ctx->ElementBegin(ctx);
     VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
@@ -111,7 +111,7 @@ static bool VL_SerializeJSON_AttributeNameView(vl_serialize_context *ctx, view n
     VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
     
     DaAppend(&ctx->output, '"');
-    VL__SerializeViewNoElement(ctx, name);
+    VL__SerializeViewNoElement(ctx, *name);
     SbAppendf(&ctx->output, "\":");
     scope->did_key = true;
 
@@ -173,16 +173,16 @@ static void VL_SerializeC99_Initializer_ElementBegin(vl_serialize_context *ctx)
     }
 }
 
-static bool VL_SerializeC99_Initializer_AttributeNameView(vl_serialize_context *ctx, view name)
+static bool VL_SerializeC99_Initializer_AttributeNameView(vl_serialize_context *ctx, view *name)
 {
     ctx->ElementBegin(ctx);
     VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
     VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
     VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
-    
+
     DaAppend(&ctx->output, '.');
-    VL__SerializeViewNoElement(ctx, name);
+    VL__SerializeViewNoElement(ctx, *name);
     scope->did_key = true;
 
     return true;
@@ -288,15 +288,15 @@ static bool VL_SerializeXML_ObjectBegin(vl_serialize_context *ctx)
     return true;
 }
 
-static bool VL_SerializeXML_AttributeNameView(vl_serialize_context *ctx, view name)
+static bool VL_SerializeXML_AttributeNameView(vl_serialize_context *ctx, view *name)
 {
     ctx->ElementBegin(ctx);
     VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in a scope before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
     VL_AssertMsg(!scope->did_key, "Error: Can only have key-value pairs, no double keys");
     
-    SbAppendf(&ctx->output, "<"VIEW_FMT">", VIEW_ARG(name));
-    scope->current_elem = name;
+    SbAppendf(&ctx->output, "<"VIEW_FMT">", VIEW_ARG(*name));
+    scope->current_elem = *name;
     scope->prev_needs_comma = false;
     scope->did_key = true;
 
@@ -414,13 +414,13 @@ static bool VL_SerializeTOML_ObjectBegin(vl_serialize_context *ctx)
     return true;
 }
 
-static bool VL_SerializeTOML_AttributeNameView(vl_serialize_context *ctx, view name)
+static bool VL_SerializeTOML_AttributeNameView(vl_serialize_context *ctx, view *name)
 {
     //ctx->ElementBegin(ctx);
     VL_AssertMsg(ctx->scopes.count > 0, "Error: Must be in an object before adding an attribute");
     vl_serialize_scope *scope = &ctx->scopes.items[ctx->scopes.count - 1];
     VL_AssertMsg(scope->type == SerializeScope_Object, "Error: Must be in an object to make `key = value` pairs");
-    ctx->as.serialize.current_elem = name;
+    ctx->as.serialize.current_elem = *name;
 
     return true;
 }
@@ -646,14 +646,26 @@ static bool JSON_ExpectObjectBegin(vl_serialize_context *ctx)
     return found_expected;
 }
 
-static bool JSON_ExpectAttributeName(vl_serialize_context *ctx, view name)
+static bool JSON_ExpectAttributeName(vl_serialize_context *ctx, view *name)
 {
     view remaining;
     if(!VL__DeserializeGetRemaining(ctx, &remaining)) return false;
 
     bool found_expected = (remaining.items[0] == '"');
     ViewChopLeft(&remaining, 1);
-    found_expected = found_expected && ViewChopStartsWith(&remaining, name);
+    if(name->count > 0) {
+        found_expected = found_expected && ViewChopStartsWith(&remaining, *name);
+    } else {
+        name->items = remaining.items;
+        for(int i = 0; i < remaining.count; i++) {
+            if(remaining.items[i] == '"') {
+                name->count = i;
+                remaining.count -= i - 1;
+                remaining.items += i - 1;
+                break;
+            }
+        }
+    }
     found_expected = found_expected && (remaining.count > 1) && (remaining.items[0] == '"');
     ViewChopLeft(&remaining, 1);
     remaining = ViewTrimLeft(remaining);
@@ -951,9 +963,15 @@ SERIALIZE_PROC void VL_SerializeFree(vl_serialize_context *ctx)
 
 //////////////////////////////////////////////
 
-SERIALIZE_PROC bool VL_AttributeName(vl_serialize_context *ctx, const char *name)
+SERIALIZE_PROC bool VL_SerializeAttributeName(vl_serialize_context *ctx, const char *name)
 {
-    return ctx->AttributeNameView(ctx, ViewFromCstr(name));
+    view v = ViewFromCstr(name);
+    return ctx->AttributeNameView(ctx, &v);
+}
+
+SERIALIZE_PROC bool VL_SerializeAttributeNameView(vl_serialize_context *ctx, view name)
+{
+    return ctx->AttributeNameView(ctx, &name);
 }
 
 SERIALIZE_PROC bool VL_ArrayBegin_Impl(struct VL_ArrayBegin_opts opt)

@@ -110,10 +110,10 @@ You may use `VL_SerializeOp*` for both serialization and deserialization, it get
 vl_serialize_context ctx = GetSerializeContext(SerializeType_JSON, .indent = 2);
 
 VL_ObjectBegin(&ctx);
-  VL_AttributeName(&ctx, "somenullobj");
+  VL_SerializeAttributeName(&ctx, "somenullobj");
   VL_SerializeNull(&ctx);
 
-  VL_AttributeName(&ctx, "string-values");
+  VL_SerializeAttributeName(&ctx, "string-values");
   // if specified, a name will be used for XML array elements, else it will use the names 'element n'
   VL_ArrayBegin(&ctx, "stringval");
     VL_SerializeString(&ctx, "hyper!");
@@ -142,11 +142,22 @@ if(err != VL_ERROR_NO_ERROR) {
 vl_serialize_context ctx = GetDeserializeContext(SerializeType_JSON, .buffer = data, .buffer_size = fsize);
 
 VL_ObjectBegin(&ctx);
-  if(VL_AttributeName(&ctx, "somenullobj")) {
+  // VL_SerializeAttributeName and VL_ExpectAttributeName do the same, the only difference is the name of the function
+  if(VL_ExpectAttributeName(&ctx, "somenullobj")) {
     VL_SerializeNull(&ctx); // this will expect 'null'
   }
 
-  if(VL_AttributeName(&ctx, "string-values")) {
+  // you can use 'VL_AttributeNameView' to get the next attribute name when deserializing
+  // make sure name.count is 0 if you want to get the name and not expect it
+  view name = {0};
+  if(VL_AttributeNameView(&ctx, &name)) {
+    int64_t val;
+    VL_SerializeOpInt(&ctx, &val);
+
+    printf(VIEW_FMT ": " S64_Fmt "\n", VIEW_ARG(name), val);
+  }
+
+  if(VL_ExpectAttributeName(&ctx, "string-values")) {
     VL_ArrayBegin(&ctx, "stringval");
       char *s;
       view v;
