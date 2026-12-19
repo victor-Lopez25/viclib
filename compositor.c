@@ -64,7 +64,7 @@ bool DoHeader(string_builder *sb)
         return false;
     }
 
-    SbAppendCstr(sb, 
+    SbAppendCstr(sb, "\n"
         "licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)\n"
         "*/\n"
         "\n\n"
@@ -226,7 +226,7 @@ bool DoHeaderAndSource(void)
         return false;
     }
 
-    SbAppendCstr(&sb, 
+    SbAppendCstr(&sb, "\n"
         "licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)\n"
         "*/\n"
         "\n\n"

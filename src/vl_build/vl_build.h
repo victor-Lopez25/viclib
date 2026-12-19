@@ -5,7 +5,7 @@
 file: vl_build.h
 date: 13 Dec. 2026
 author: Víctor López Cortés
-version: 1.5.7
+version: 1.5.8
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -360,7 +360,13 @@ VLIBPROC char *temp_sprintf(const char *fmt, ...) VL_PRINTF_FORMAT(1, 2);
 // Given any path returns the last part of that path.
 // "/path/to/a/file.c" -> "file.c"; "/path/to/a/directory" -> "directory"
 VLIBPROC const char *VL_PathName(const char *path);
-VLIBPROC bool VL_Rename(const char *old, const char *New);
+
+// same as VL_MoveFile
+#define VL_Rename(old, New) VL_MoveFile(old, New)
+
+// Changes the filename of `old` to `New`
+VLIBPROC bool VL_MoveFile(const char *old, const char *New);
+
 VLIBPROC const char *VL_temp_GetCurrentDir(void);
 VLIBPROC bool VL_SetCurrentDir(const char *path);
 // Returns you the directory part of the path allocated on the temporary storage.

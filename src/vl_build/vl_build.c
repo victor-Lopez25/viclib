@@ -2,7 +2,7 @@
 file: vl_build.c
 date: 13 Dec. 2026
 author: Víctor López Cortés
-version: 1.5.7
+version: 1.5.8
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -668,7 +668,7 @@ VLIBPROC const char *VL_PathName(const char *path)
 #endif // _WIN32
 }
 
-VLIBPROC bool VL_Rename(const char *old_path, const char *new_path)
+VLIBPROC bool VL_MoveFile(const char *old_path, const char *new_path)
 {
     // TODO: Move this to platform layer ?
     VL_Log(VL_ECHO, "renaming %s -> %s", old_path, new_path);

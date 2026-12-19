@@ -5,7 +5,8 @@
 file: viclib.h
 date: 14 Dec. 2026
 author: Víctor López Cortés
-version: 1.4.0licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+version: 1.4.1
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
 
@@ -395,7 +396,7 @@ extern struct vl_globalcontext VL_globalContext;
 file: vl_intrinsics.h
 date: 12 Dec. 2026
 author: Víctor López Cortés
-version: 1.0
+version: 1.1
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -491,7 +492,7 @@ uint32_t CountLeadingZerosU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_clz(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse(&idx, val);
     return idx ^ 31;
 #else
@@ -507,7 +508,7 @@ uint32_t CountLeadingZerosU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_clzll(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse64(&idx, val);
     return idx ^ 63;
 #else
@@ -523,7 +524,7 @@ uint32_t CountTrailingZerosU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_ctz(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanForward(&idx, val);
     return idx;
 #else
@@ -539,7 +540,7 @@ uint32_t CountTrailingZerosU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_ctzll(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanForward64(&idx, val);
     return idx;
 #else
@@ -555,7 +556,7 @@ uint32_t CountLeadingZerosSafeU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_clz(val) : 32;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse(&idx, val);
     return val ? idx ^ 31 : 32;
 #else
@@ -571,7 +572,7 @@ uint32_t CountLeadingZerosSafeU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_clzll(val) : 64;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse64(&idx, val);
     return val ? idx ^ 63 : 64;
 #else
@@ -587,7 +588,7 @@ uint32_t CountTrailingZerosSafeU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_ctz(val) : 32;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     return _BitScanForward(&idx, val) ? idx : 32;
 #else
     for(uint32_t i = 0; i < 32; i++) {
@@ -602,7 +603,7 @@ uint32_t CountTrailingZerosSafeU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_ctzll(val) : 64;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     return _BitScanForward64(&idx, val) ? idx : 64;
 #else
     for(uint32_t i = 0; i < 64; i++) {
@@ -1108,7 +1109,7 @@ VLIBPROC vl_platform_error VL_DeleteFile(const char *path);
 file: vl_build.h
 date: 13 Dec. 2026
 author: Víctor López Cortés
-version: 1.5.7
+version: 1.5.8
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -1463,7 +1464,13 @@ VLIBPROC char *temp_sprintf(const char *fmt, ...) VL_PRINTF_FORMAT(1, 2);
 // Given any path returns the last part of that path.
 // "/path/to/a/file.c" -> "file.c"; "/path/to/a/directory" -> "directory"
 VLIBPROC const char *VL_PathName(const char *path);
-VLIBPROC bool VL_Rename(const char *old, const char *New);
+
+// same as VL_MoveFile
+#define VL_Rename(old, New) VL_MoveFile(old, New)
+
+// Changes the filename of `old` to `New`
+VLIBPROC bool VL_MoveFile(const char *old, const char *New);
+
 VLIBPROC const char *VL_temp_GetCurrentDir(void);
 VLIBPROC bool VL_SetCurrentDir(const char *path);
 // Returns you the directory part of the path allocated on the temporary storage.
@@ -2771,7 +2778,7 @@ VLIBPROC void *ExpArrayAppend_Generic(memory_arena *arena, exp_array_hdr *xar, e
 file: vl_build.c
 date: 13 Dec. 2026
 author: Víctor López Cortés
-version: 1.5.7
+version: 1.5.8
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -3437,7 +3444,7 @@ VLIBPROC const char *VL_PathName(const char *path)
 #endif // _WIN32
 }
 
-VLIBPROC bool VL_Rename(const char *old_path, const char *new_path)
+VLIBPROC bool VL_MoveFile(const char *old_path, const char *new_path)
 {
     // TODO: Move this to platform layer ?
     VL_Log(VL_ECHO, "renaming %s -> %s", old_path, new_path);

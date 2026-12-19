@@ -5,7 +5,7 @@
 file: vl_intrinsics.h
 date: 12 Dec. 2026
 author: Víctor López Cortés
-version: 1.0
+version: 1.1
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -101,7 +101,7 @@ uint32_t CountLeadingZerosU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_clz(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse(&idx, val);
     return idx ^ 31;
 #else
@@ -117,7 +117,7 @@ uint32_t CountLeadingZerosU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_clzll(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse64(&idx, val);
     return idx ^ 63;
 #else
@@ -133,7 +133,7 @@ uint32_t CountTrailingZerosU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_ctz(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanForward(&idx, val);
     return idx;
 #else
@@ -149,7 +149,7 @@ uint32_t CountTrailingZerosU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return __builtin_ctzll(val);
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanForward64(&idx, val);
     return idx;
 #else
@@ -165,7 +165,7 @@ uint32_t CountLeadingZerosSafeU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_clz(val) : 32;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse(&idx, val);
     return val ? idx ^ 31 : 32;
 #else
@@ -181,7 +181,7 @@ uint32_t CountLeadingZerosSafeU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_clzll(val) : 64;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     _BitScanReverse64(&idx, val);
     return val ? idx ^ 63 : 64;
 #else
@@ -197,7 +197,7 @@ uint32_t CountTrailingZerosSafeU32(uint32_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_ctz(val) : 32;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     return _BitScanForward(&idx, val) ? idx : 32;
 #else
     for(uint32_t i = 0; i < 32; i++) {
@@ -212,7 +212,7 @@ uint32_t CountTrailingZerosSafeU64(uint64_t val)
 #if defined(__GNUC__) || defined(__GNUG__) || defined(__clang__) || defined(__TINYC__)
     return val ? __builtin_ctzll(val) : 64;
 #elif COMPILER_CL
-    DWORD idx = 0;
+    uint32_t idx = 0;
     return _BitScanForward64(&idx, val) ? idx : 64;
 #else
     for(uint32_t i = 0; i < 64; i++) {
