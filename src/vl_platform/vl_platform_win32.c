@@ -305,6 +305,7 @@ VLIBPROC vl_platform_error WriteEntireFile(const char *file, const void *data, s
         fData += (size_t)bytesWritten;
     }
 
+    CloseHandle(fhandle);
     return VL_ERROR_NO_ERROR;
 }
 

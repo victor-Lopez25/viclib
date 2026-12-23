@@ -12,7 +12,7 @@ dependencies:
 #include <stddef.h>
 
 #if !defined(VICLIB_NO_TEMP_ARENA)
-static uint8_t VL_TempMemory[VICLIB_TEMP_SIZE] = {0};
+uint8_t VL_TempMemory[VICLIB_TEMP_SIZE] = {0};
 memory_arena arenaTemp = {
     /* .size = */ VICLIB_TEMP_SIZE,
     /* .base = */ VL_TempMemory,
@@ -47,6 +47,7 @@ ARENAPROC void ArenaInit(memory_arena *arena, size_t size, void *base)
     arena->size = size;
     arena->base = (uint8_t*)base;
     arena->scratchCount = 0;
+    arena->splitCount = 0;
 }
 
 ARENAPROC size_t ArenaGetAlignmentOffset(memory_arena *arena, size_t alignment)

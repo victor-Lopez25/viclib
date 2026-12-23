@@ -660,8 +660,8 @@ static bool JSON_ExpectAttributeName(vl_serialize_context *ctx, view *name)
         for(int i = 0; i < remaining.count; i++) {
             if(remaining.items[i] == '"') {
                 name->count = i;
-                remaining.count -= i - 1;
-                remaining.items += i - 1;
+                remaining.count -= i;
+                remaining.items += i;
                 break;
             }
         }
@@ -847,7 +847,7 @@ static bool VL_SerializeExpectString(vl_serialize_context *ctx, char **val)
     if(ok) {
         *val = malloc(result.count + 1);
         mem_copy_non_overlapping(*val, result.items, result.count);
-        *val[result.count] = '\0';
+        (*val)[result.count] = '\0';
     }
     return ok;
 }

@@ -5,7 +5,7 @@
 file: vl_serialize.h
 date: 14 Dec. 2026
 author: Víctor López Cortés
-version: 1.3.2
+version: 1.3.3
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 dependencies: at least vl_build
 */
@@ -141,19 +141,19 @@ struct VL_ArrayBegin_opts {
 /* When deserializing:
    Returns the Attribute name in `v`. Checks if it's the same name as what was given if `v.count` is not 0
 */
-#define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView(serialize_ctx), v)
+#define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView((serialize_ctx), v))
 #define VL_ObjectEnd(serialize_ctx) ((serialize_ctx)->ObjectEnd(serialize_ctx))
 #define VL_ArrayBegin(serialize_ctx, ...) VL_ArrayBegin_Impl((struct VL_ArrayBegin_opts){.ctx = (serialize_ctx), __VA_ARGS__})
 #define VL_ArrayEnd(serialize_ctx) ((serialize_ctx)->ArrayEnd(serialize_ctx))
 
 #define VL_SerializeNull(serialize_ctx) ((serialize_ctx)->SerializeNull(serialize_ctx))
-#define VL_SerializeOpBool(serialize_ctx, val) ((serialize_ctx)->SerializeOpBool(serialize_ctx, val))
-#define VL_SerializeOpInt(serialize_ctx, val) ((serialize_ctx)->SerializeOpInt(serialize_ctx, val))
-#define VL_SerializeOpFloat(serialize_ctx, val) ((serialize_ctx)->SerializeOpFloat(serialize_ctx, val))
+#define VL_SerializeOpBool(serialize_ctx, val) ((serialize_ctx)->SerializeOpBool((serialize_ctx), val))
+#define VL_SerializeOpInt(serialize_ctx, val) ((serialize_ctx)->SerializeOpInt((serialize_ctx), val))
+#define VL_SerializeOpFloat(serialize_ctx, val) ((serialize_ctx)->SerializeOpFloat((serialize_ctx), val))
 /* returns a strndup to VL_SerializeOpView in val */
-#define VL_SerializeOpString(serialize_ctx, val) ((serialize_ctx)->SerializeOpString(serialize_ctx, val))
+#define VL_SerializeOpString(serialize_ctx, val) ((serialize_ctx)->SerializeOpString((serialize_ctx), val))
 /* returns a slice to data in val */
-#define VL_SerializeOpView(serialize_ctx, val) ((serialize_ctx)->SerializeOpView(serialize_ctx, val))
+#define VL_SerializeOpView(serialize_ctx, val) ((serialize_ctx)->SerializeOpView((serialize_ctx), val))
 
 SERIALIZE_PROC vl_serialize_context GetSerializeContext_Impl(GetSerializeContext_opts opt);
 SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeContext_opts opt);

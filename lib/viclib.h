@@ -618,10 +618,10 @@ uint32_t CountTrailingZerosSafeU64(uint64_t val)
 #define VL_ARENA_H
 
 /*
-file: string_view.h
+file: vl_arena.h
 date: 12 Dec. 2026
 author: Víctor López Cortés
-version: 1.0
+version: 1.1
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -730,13 +730,13 @@ ARENAPROC void ArenaRejoinMultiple_Impl(memory_arena *arena, memory_arena **spli
 #ifndef VICLIB_NO_TEMP_ARENA
 extern memory_arena arenaTemp;
 
-# define VL_TempReset() ArenaClear(&arenaTemp, true)
+# define VL_TempReset(shouldReset) ArenaClear(&arenaTemp, shouldReset)
 // will align to 4 bytes unless specified otherwise
 # define VL_TempAlloc(size, ...) ArenaPushSize_Opt(VL_CLITERAL(ArenaPushSize_opts){.Arena = &arenaTemp, .RequestSize = (size), __VA_ARGS__})
 # define VL_Temp_strdup(s) Arena_strdup(&arenaTemp, s)
 # define VL_Temp_strndup(s, n) Arena_strndup(&arenaTemp, s, n)
 # define VL_TempSave() arenaTemp.used
-# define VL_TempRewind(checkpoint) arenaTemp.used = checkpoint;
+# define VL_TempRewind(checkpoint) do { arenaTemp.used = checkpoint } while(0)
 #endif
 
 #endif // VL_ARENA_H
@@ -1687,7 +1687,7 @@ static inline void VL_CppWrapper_CmdAppend(vl_cmd *cmd, Args... strs)
 file: vl_serialize.h
 date: 14 Dec. 2026
 author: Víctor López Cortés
-version: 1.3.2
+version: 1.3.3
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 dependencies: at least vl_build
 */
@@ -1823,19 +1823,19 @@ struct VL_ArrayBegin_opts {
 /* When deserializing:
    Returns the Attribute name in `v`. Checks if it's the same name as what was given if `v.count` is not 0
 */
-#define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView(serialize_ctx), v)
+#define VL_AttributeNameView(serialize_ctx, v) ((serialize_ctx)->AttributeNameView((serialize_ctx), v))
 #define VL_ObjectEnd(serialize_ctx) ((serialize_ctx)->ObjectEnd(serialize_ctx))
 #define VL_ArrayBegin(serialize_ctx, ...) VL_ArrayBegin_Impl((struct VL_ArrayBegin_opts){.ctx = (serialize_ctx), __VA_ARGS__})
 #define VL_ArrayEnd(serialize_ctx) ((serialize_ctx)->ArrayEnd(serialize_ctx))
 
 #define VL_SerializeNull(serialize_ctx) ((serialize_ctx)->SerializeNull(serialize_ctx))
-#define VL_SerializeOpBool(serialize_ctx, val) ((serialize_ctx)->SerializeOpBool(serialize_ctx, val))
-#define VL_SerializeOpInt(serialize_ctx, val) ((serialize_ctx)->SerializeOpInt(serialize_ctx, val))
-#define VL_SerializeOpFloat(serialize_ctx, val) ((serialize_ctx)->SerializeOpFloat(serialize_ctx, val))
+#define VL_SerializeOpBool(serialize_ctx, val) ((serialize_ctx)->SerializeOpBool((serialize_ctx), val))
+#define VL_SerializeOpInt(serialize_ctx, val) ((serialize_ctx)->SerializeOpInt((serialize_ctx), val))
+#define VL_SerializeOpFloat(serialize_ctx, val) ((serialize_ctx)->SerializeOpFloat((serialize_ctx), val))
 /* returns a strndup to VL_SerializeOpView in val */
-#define VL_SerializeOpString(serialize_ctx, val) ((serialize_ctx)->SerializeOpString(serialize_ctx, val))
+#define VL_SerializeOpString(serialize_ctx, val) ((serialize_ctx)->SerializeOpString((serialize_ctx), val))
 /* returns a slice to data in val */
-#define VL_SerializeOpView(serialize_ctx, val) ((serialize_ctx)->SerializeOpView(serialize_ctx, val))
+#define VL_SerializeOpView(serialize_ctx, val) ((serialize_ctx)->SerializeOpView((serialize_ctx), val))
 
 SERIALIZE_PROC vl_serialize_context GetSerializeContext_Impl(GetSerializeContext_opts opt);
 SERIALIZE_PROC vl_serialize_context GetDeserializeContext_Impl(GetDeserializeContext_opts opt);
@@ -2058,7 +2058,7 @@ dependencies:
 #include <stddef.h>
 
 #if !defined(VICLIB_NO_TEMP_ARENA)
-static uint8_t VL_TempMemory[VICLIB_TEMP_SIZE] = {0};
+uint8_t VL_TempMemory[VICLIB_TEMP_SIZE] = {0};
 memory_arena arenaTemp = {
     /* .size = */ VICLIB_TEMP_SIZE,
     /* .base = */ VL_TempMemory,
@@ -2093,6 +2093,7 @@ ARENAPROC void ArenaInit(memory_arena *arena, size_t size, void *base)
     arena->size = size;
     arena->base = (uint8_t*)base;
     arena->scratchCount = 0;
+    arena->splitCount = 0;
 }
 
 ARENAPROC size_t ArenaGetAlignmentOffset(memory_arena *arena, size_t alignment)
@@ -5166,8 +5167,8 @@ static bool JSON_ExpectAttributeName(vl_serialize_context *ctx, view *name)
         for(int i = 0; i < remaining.count; i++) {
             if(remaining.items[i] == '"') {
                 name->count = i;
-                remaining.count -= i - 1;
-                remaining.items += i - 1;
+                remaining.count -= i;
+                remaining.items += i;
                 break;
             }
         }
@@ -5353,7 +5354,7 @@ static bool VL_SerializeExpectString(vl_serialize_context *ctx, char **val)
     if(ok) {
         *val = malloc(result.count + 1);
         mem_copy_non_overlapping(*val, result.items, result.count);
-        *val[result.count] = '\0';
+        (*val)[result.count] = '\0';
     }
     return ok;
 }
@@ -5838,6 +5839,7 @@ VLIBPROC vl_platform_error WriteEntireFile(const char *file, const void *data, s
         fData += (size_t)bytesWritten;
     }
 
+    CloseHandle(fhandle);
     return VL_ERROR_NO_ERROR;
 }
 

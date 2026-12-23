@@ -2,10 +2,10 @@
 #define VL_ARENA_H
 
 /*
-file: string_view.h
+file: vl_arena.h
 date: 12 Dec. 2026
 author: Víctor López Cortés
-version: 1.0
+version: 1.1
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 */
 
@@ -114,13 +114,13 @@ ARENAPROC void ArenaRejoinMultiple_Impl(memory_arena *arena, memory_arena **spli
 #ifndef VICLIB_NO_TEMP_ARENA
 extern memory_arena arenaTemp;
 
-# define VL_TempReset() ArenaClear(&arenaTemp, true)
+# define VL_TempReset() ArenaClear(&arenaTemp, false)
 // will align to 4 bytes unless specified otherwise
 # define VL_TempAlloc(size, ...) ArenaPushSize_Opt(VL_CLITERAL(ArenaPushSize_opts){.Arena = &arenaTemp, .RequestSize = (size), __VA_ARGS__})
 # define VL_Temp_strdup(s) Arena_strdup(&arenaTemp, s)
 # define VL_Temp_strndup(s, n) Arena_strndup(&arenaTemp, s, n)
 # define VL_TempSave() arenaTemp.used
-# define VL_TempRewind(checkpoint) arenaTemp.used = checkpoint;
+# define VL_TempRewind(checkpoint) do { arenaTemp.used = checkpoint } while(0)
 #endif
 
 #endif // VL_ARENA_H
