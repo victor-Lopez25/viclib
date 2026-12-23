@@ -730,7 +730,7 @@ ARENAPROC void ArenaRejoinMultiple_Impl(memory_arena *arena, memory_arena **spli
 #ifndef VICLIB_NO_TEMP_ARENA
 extern memory_arena arenaTemp;
 
-# define VL_TempReset(shouldReset) ArenaClear(&arenaTemp, shouldReset)
+# define VL_TempReset() ArenaClear(&arenaTemp, false)
 // will align to 4 bytes unless specified otherwise
 # define VL_TempAlloc(size, ...) ArenaPushSize_Opt(VL_CLITERAL(ArenaPushSize_opts){.Arena = &arenaTemp, .RequestSize = (size), __VA_ARGS__})
 # define VL_Temp_strdup(s) Arena_strdup(&arenaTemp, s)
